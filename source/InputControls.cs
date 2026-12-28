@@ -20,6 +20,7 @@ namespace ReplayLite
             editor.BackColor = Theme.Input; editor.ForeColor = Theme.Text; Controls.Add(editor); cue.BackColor = Theme.Input; cue.ForeColor = Theme.Muted; cue.MouseDown += delegate { editor.Focus(); }; Controls.Add(cue); cue.BringToFront();
             editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.TextChanged += delegate { ShowCue(); }; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
         }
+        internal bool CueOnTop { get { return cue.Visible && Controls.GetChildIndex(cue) == 0; } }
         void ShowCue() { cue.Visible = cue.Text.Length > 0 && editor.TextLength == 0; }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (editor != null) { editor.Font = Font; LayoutEditor(); } }
         protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); if (editor != null) editor.ForeColor = ForeColor; }
