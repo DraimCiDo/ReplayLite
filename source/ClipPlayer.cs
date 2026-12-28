@@ -78,6 +78,7 @@ namespace ReplayLite
             timer.Tick += delegate { ShowPosition(); };
             VisibleChanged += async delegate { if (!Visible) { Pause(); CancelWaveform(); } else if (timeline.Editing) await LoadWaveform(); };
         }
+        internal void FocusPlay() { play.Focus(); }
         internal async Task<string> SaveFrame()
         {
             if (cutting || disposed) return null; Pause(); double position = Position; saveFrame.Enabled = false;
