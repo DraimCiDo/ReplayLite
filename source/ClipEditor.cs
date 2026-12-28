@@ -156,6 +156,25 @@ namespace ReplayLite
         }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        int Badge { get { return Math.Max(12, Height * 18 / 48); } }
+        internal List<double[]> Groups(char kind)
+        {
+            var groups = new List<double[]>(); foreach (var mark in marks) if (mark.Kind == kind)
+            { var last = groups.LastOrDefault(); if (last != null && X(mark.Time) - X(last[0]) < Badge + 4) last[1]++; else groups.Add(new[] { mark.Time, 1 }); }
+            return groups;
+        }
+        void DrawMark(Graphics graphics, char kind, double[] group)
+        {
+            int size = Badge, glyph = size * 2 / 3, center = X(group[0]); string count = group[1] > 1 ? ((int)group[1]).ToString(CultureInfo.InvariantCulture) : ""; string icon = kind == ClipMark.Kill ? "mark-kill" : kind == ClipMark.Death ? "mark-death" : kind == ClipMark.Assist ? "mark-assist" : "mark-manual";
+            const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            using (var font = new Font("Segoe UI", size * .62f, FontStyle.Bold, GraphicsUnit.Pixel)) using (var fill = new SolidBrush(kind == ClipMark.Kill ? Theme.Accent : kind == ClipMark.Death ? Theme.Red : kind == ClipMark.Assist ? Theme.Gold : Theme.Blue)) using (var ring = new Pen(BackColor, 2))
+            {
+                int text = count.Length == 0 ? 0 : TextRenderer.MeasureText(graphics, count, font, Size, flags).Width + size / 5, width = size + text, x = Math.Max(1, Math.Min(Width - width - 1, center - size / 2));
+                if (editing) graphics.FillRectangle(fill, center - .5f, size, 1, Height - size - 2);
+                using (var path = Theme.Round(new RectangleF(x, 1, width, size), size / 2f)) { graphics.DrawPath(ring, path); graphics.FillPath(fill, path); }
+                LucideAssets.Draw(graphics, icon, new Rectangle(x + (size - glyph) / 2, 1 + (size - glyph) / 2, glyph, glyph), Theme.AccentText); if (text > 0) TextRenderer.DrawText(graphics, count, font, new Rectangle(x + size - size / 8, 1, text + size / 8, size), Theme.AccentText, flags);
+            }
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; int left = Pad, width = Width - 2 * Pad, middle = Height / 2, head = X(position);
@@ -170,11 +189,7 @@ namespace ReplayLite
                 using (var veil = new SolidBrush(Color.FromArgb(38, Theme.Accent))) e.Graphics.FillRectangle(veil, from, 2, Math.Max(1, to - from), Height - 4);
                 using (var handle = new SolidBrush(Theme.Accent)) foreach (int x in new[] { from, to }) using (var path = Theme.Round(new RectangleF(x - 4, 1, 8, Height - 2), 3)) e.Graphics.FillPath(handle, path);
             }
-            foreach (var mark in marks) using (var pin = new SolidBrush(mark.Kind == ClipMark.Kill ? Theme.Accent : mark.Kind == ClipMark.Death ? Theme.Red : mark.Kind == ClipMark.Assist ? Theme.Muted : Theme.Blue))
-            {
-                int x = X(mark.Time); if (mark.Kind == ClipMark.Death) e.Graphics.FillRectangle(pin, x - 4, 0, 8, 8); else if (mark.Kind == ClipMark.Assist) e.Graphics.FillEllipse(pin, x - 4, 0, 8, 8); else e.Graphics.FillPolygon(pin, new[] { new Point(x - 5, 0), new Point(x + 5, 0), new Point(x, 9) });
-                if (editing) e.Graphics.FillRectangle(pin, x - .5f, 8, 1, Height - 10);
-            }
+            foreach (char kind in "amdk") foreach (var group in Groups(kind)) DrawMark(e.Graphics, kind, group);
             using (var line = new SolidBrush(Theme.Text)) if (editing) e.Graphics.FillRectangle(line, head - 1, 0, 2, Height); else e.Graphics.FillEllipse(line, head - 7, middle - 7, 14, 14);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle, Theme.Text, BackColor);
         }

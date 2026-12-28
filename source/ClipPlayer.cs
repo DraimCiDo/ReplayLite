@@ -18,7 +18,7 @@ namespace ReplayLite
     {
         readonly PictureBox surface = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
         readonly ActionButton play = new ActionButton { IconName = "pause" }, previousMark = new ActionButton { IconName = "chevron-left" }, nextMark = new ActionButton { IconName = "chevron-right" }, edit = new ActionButton { IconName = "scissors", Menu = true };
-        readonly ActionButton setStart = new ActionButton(), setEnd = new ActionButton(), saveCut = new ActionButton(), collect = new ActionButton { IconName = "crosshair", Menu = true };
+        readonly ActionButton setStart = new ActionButton(), setEnd = new ActionButton(), saveCut = new ActionButton(), collect = new ActionButton { IconName = "mark-kill", Menu = true };
         readonly ClipTimeline timeline = new ClipTimeline(); readonly ValueSlider volume = new ValueSlider { Value = 70 };
         readonly ThemeLabel time = new ThemeLabel(), range = new ThemeLabel(), status = new ThemeLabel();
         CancellationTokenSource waveCancel; readonly CancellationTokenSource cutCancel = new CancellationTokenSource(); bool cutting; int snapRequest; Task snapping = Task.FromResult(0);

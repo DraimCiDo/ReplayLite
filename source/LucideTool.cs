@@ -10,7 +10,7 @@ namespace ReplayLite
 {
     static class LucideTool
     {
-        internal static readonly string[] Names = { "settings", "undo-2", "monitor", "folder", "video", "headphones", "keyboard", "panels-top-left", "external-link", "save", "circle", "log-out", "circle-question-mark", "chevron-down", "chevron-up", "square-play", "pause", "circle-alert", "arrow-up", "check", "download", "x", "minus", "globe", "circle-dot", "copy", "trash", "search", "star", "scissors", "bookmark", "gamepad-2", "pencil", "refresh-cw", "chevron-left", "chevron-right", "clapperboard", "crosshair" };
+        internal static readonly string[] Names = { "settings", "undo-2", "monitor", "folder", "video", "headphones", "keyboard", "panels-top-left", "external-link", "save", "circle", "log-out", "circle-question-mark", "chevron-down", "chevron-up", "square-play", "pause", "circle-alert", "arrow-up", "check", "download", "x", "minus", "globe", "circle-dot", "copy", "trash", "search", "star", "scissors", "bookmark", "gamepad-2", "pencil", "refresh-cw", "chevron-left", "chevron-right", "clapperboard", "mark-kill", "mark-death", "mark-assist", "mark-manual" };
         static double Number(XElement node, string name, double fallback = 0) { var value = node.Attribute(name); return value == null ? fallback : double.Parse(value.Value, CultureInfo.InvariantCulture); }
         static Geometry Shape(XElement node)
         {
@@ -35,14 +35,14 @@ namespace ReplayLite
                 var pen = new Pen(Brushes.White, 2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; pen.Freeze();
                 for (int i = 0; i < Names.Length; i++)
                 {
-                    var svg = XElement.Load(Path.Combine(args[0], Names[i] + ".svg"));
+                    var svg = XElement.Load(Path.Combine(Names[i].StartsWith("mark-", StringComparison.Ordinal) ? args[1] : args[0], Names[i] + ".svg"));
                     drawing.PushTransform(new TranslateTransform(i * 64, 0)); drawing.PushTransform(new ScaleTransform(64.0 / 24, 64.0 / 24));
-                    foreach (var node in svg.Elements()) { var shape = Shape(node); shape.Freeze(); drawing.DrawGeometry(null, pen, shape); }
+                    foreach (var node in svg.Elements()) { var shape = Shape(node); shape.Freeze(); var stroke = pen; if (node.Attribute("stroke-width") != null) { stroke = pen.Clone(); stroke.Thickness = Number(node, "stroke-width"); stroke.Freeze(); } drawing.DrawGeometry((string)node.Attribute("fill") == "currentColor" ? Brushes.White : null, stroke, shape); }
                     drawing.Pop(); drawing.Pop();
                 }
             }
             var bitmap = new RenderTargetBitmap(Names.Length * 64, 64, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual); bitmap.Freeze();
-            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using (var output = File.Create(args[1])) encoder.Save(output);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using (var output = File.Create(args[2])) encoder.Save(output);
             return 0;
         }
     }

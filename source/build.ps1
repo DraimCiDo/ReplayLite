@@ -18,7 +18,7 @@ using System.Reflection;
 $wpf = Join-Path (Split-Path -Parent $compiler) 'WPF'
 & $compiler /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$toolRoot\LucideTool.exe" /r:System.dll /r:System.Core.dll /r:System.Xml.dll /r:System.Xml.Linq.dll /r:System.Xaml.dll "/r:$wpf\WindowsBase.dll" "/r:$wpf\PresentationCore.dll" "$PSScriptRoot\LucideTool.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Lucide build compiler failed' }
-& "$toolRoot\LucideTool.exe" "$appRoot\assets\lucide" "$toolRoot\lucide-atlas.png"
+& "$toolRoot\LucideTool.exe" "$appRoot\assets\lucide" "$appRoot\assets\marks" "$toolRoot\lucide-atlas.png"
 if ($LASTEXITCODE -ne 0) { throw 'Lucide SVG rasterization failed' }
 & $compiler /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$toolRoot\IconTool.exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/resource:$toolRoot\lucide-atlas.png,ReplayLite.Lucide.png" "$PSScriptRoot\LucideAssets.cs" "$PSScriptRoot\Ui.cs" "$PSScriptRoot\IconTool.cs"
 if ($LASTEXITCODE -ne 0) { throw "Icon compiler exit code: $LASTEXITCODE" }

@@ -13,7 +13,7 @@ namespace ReplayLite
     static class Theme
     {
         public static Func<string, string> TranslateText = text => text;
-        public static Color Background = Color.FromArgb(13, 17, 24), Card = Color.FromArgb(22, 28, 39), Input = Color.FromArgb(30, 38, 51);
+        public static Color Background = Color.FromArgb(13, 17, 24), Card = Color.FromArgb(22, 28, 39), Gold = Color.Khaki, Input = Color.FromArgb(30, 38, 51);
         public static Color Border = Color.FromArgb(43, 53, 69), Text = Color.FromArgb(239, 244, 251), Muted = Color.FromArgb(143, 159, 181);
         public static Color Accent = Color.FromArgb(76, 224, 178), Blue = Color.FromArgb(113, 168, 255), Red = Color.FromArgb(255, 131, 139);
         public static Color AccentText = Color.FromArgb(20, 33, 29);
@@ -32,6 +32,7 @@ namespace ReplayLite
             Accent = light ? Color.FromArgb(54, 111, 86) : ocean ? Color.FromArgb(143, 188, 219) : violet ? Color.FromArgb(191, 171, 221) : Color.FromArgb(139, 204, 180);
             AccentText = light ? Color.FromArgb(250, 250, 245) : Color.FromArgb(20, 33, 29);
             Blue = light ? Color.FromArgb(48, 98, 138) : Color.FromArgb(154, 187, 218);
+            Gold = light ? Color.FromArgb(134, 96, 24) : Color.FromArgb(217, 194, 122);
             Red = light ? Color.FromArgb(161, 57, 68) : Color.FromArgb(224, 153, 159);
         }
         public static GraphicsPath Round(RectangleF r, float radius)

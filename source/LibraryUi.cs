@@ -38,11 +38,13 @@ namespace ReplayLite
         int Px(int value) { return (int)Math.Round(value * Width / (float)BaseWidth); }
         protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Cursor = e.Y < Px(Thumb) ? Cursors.Hand : Cursors.Default; }
         protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left && e.Y < Px(Thumb)) Raise(Play); }
-        void Chip(Graphics graphics, string text, bool right, bool top = false)
+        void Chip(Graphics graphics, string text, bool right, string icon = null)
         {
             const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            int width = Math.Min(Px(136), TextRenderer.MeasureText(graphics, text, Font, Size, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + Px(6)), height = Px(20); var bounds = new Rectangle(right ? Width - width - Px(7) : Px(7), top ? Px(7) : Px(Thumb) - height - Px(6), width, height);
-            using (var path = Theme.Round(bounds, 5)) using (var fill = new SolidBrush(Color.FromArgb(225, Theme.Background))) graphics.FillPath(fill, path); TextRenderer.DrawText(graphics, text, Font, bounds, Theme.Text, flags);
+            int width = Math.Min(Px(136), TextRenderer.MeasureText(graphics, text, Font, Size, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + Px(icon == null ? 6 : 22)), height = Px(20); var bounds = new Rectangle(right ? Width - width - Px(7) : Px(7), icon != null ? Px(7) : Px(Thumb) - height - Px(6), width, height);
+            using (var path = Theme.Round(bounds, 5)) using (var fill = new SolidBrush(Color.FromArgb(225, Theme.Background))) graphics.FillPath(fill, path);
+            if (icon != null) { LucideAssets.Draw(graphics, icon, new Rectangle(bounds.X + Px(5), bounds.Y + Px(3), Px(14), Px(14)), Theme.Accent); bounds.X += Px(17); bounds.Width -= Px(17); }
+            TextRenderer.DrawText(graphics, text, Font, bounds, Theme.Text, flags);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -56,7 +58,7 @@ namespace ReplayLite
             }
             if (thumbnail == null) { LucideAssets.Draw(e.Graphics, "square-play", new Rectangle(Width / 2 - Px(14), Px(28), Px(28), Px(28)), Theme.Muted); TextRenderer.DrawText(e.Graphics, L.T(preview == null ? "Загружаем превью…" : "Превью недоступно"), Font, new Rectangle(Px(8), Px(60), Width - Px(16), Px(20)), Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix); }
             if (!string.IsNullOrEmpty(clip.Game)) Chip(e.Graphics, clip.Game, false);
-            if (clip.Kills > 0) Chip(e.Graphics, L.T("Убийств: ") + clip.Kills, false, true);
+            if (clip.Kills > 0) Chip(e.Graphics, clip.Kills.ToString(), false, "mark-kill");
             if (preview != null && preview.Duration > 0) Chip(e.Graphics, ClipPlayer.Stamp(preview.Duration), true);
             TextRenderer.DrawText(e.Graphics, Path.GetFileNameWithoutExtension(clip.Name), Font, new Rectangle(Px(9), Px(115), Width - Px(18), Px(18)), Theme.Text, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             TextRenderer.DrawText(e.Graphics, clip.Modified.ToLocalTime().ToString("g") + " · " + (clip.Length / 1048576.0).ToString("0.0") + L.T(" МБ"), Font, new Rectangle(Px(9), Px(132), Width - Px(18), Px(17)), Theme.Muted, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
@@ -93,7 +95,7 @@ namespace ReplayLite
             librarySearch.SetBounds(0, 0, 206, 34); libraryPage.Controls.Add(librarySearch);
             libraryGame = Choice(new[] { L.T("Все игры") }, 0); libraryGame.AccessibleName = L.T("Игра"); libraryGame.BackColor = Theme.Background; libraryGame.SetBounds(216, 0, 150, 34); libraryPage.Controls.Add(libraryGame);
             librarySort = Choice(new[] { L.T("Сначала новые"), L.T("Сначала старые"), L.T("По размеру"), L.T("По имени") }, 0); librarySort.AccessibleName = L.T("Сортировка"); librarySort.BackColor = Theme.Background; librarySort.SetBounds(376, 0, 164, 34); libraryPage.Controls.Add(librarySort);
-            libraryKills = new ActionButton(); IconButton(libraryKills, "crosshair", L.T("Только с хайлайтами"), 550, 0);
+            libraryKills = new ActionButton(); IconButton(libraryKills, "mark-kill", L.T("Только с хайлайтами"), 550, 0);
             libraryFavorites = new ActionButton(); libraryRefresh = new ActionButton(); libraryPrevious = new ActionButton(); libraryNext = new ActionButton();
             IconButton(libraryFavorites, "star", L.T("Только избранное"), 594, 0); IconButton(openFolder, "folder", L.T("Открыть папку"), 638, 0); IconButton(libraryRefresh, "refresh-cw", L.T("Обновить"), 682, 0);
             IconButton(libraryPrevious, "chevron-left", L.T("Предыдущая страница"), 560, 452); IconButton(libraryNext, "chevron-right", L.T("Следующая страница"), 682, 452);

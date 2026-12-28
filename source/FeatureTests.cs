@@ -75,6 +75,12 @@ namespace ReplayLite
                 Check(await ThrowsAsync<ArgumentException>(() => ClipTools.Cut(clip, 1, 1.2, CancellationToken.None)) && Hash(source) == before, "Fragment export changed its source.");
             }
             await Reel(report, Path.Combine(root, "Хайлайты"));
+            using (var timeline = new ClipTimeline { Width = 720, Height = 48, Duration = 120, Marks = HighlightTests.Marks("kkkdkma", 20, 21, 22, 22, 60, 90, 119.9).ToList() }) using (var image = new System.Drawing.Bitmap(720, 48))
+            {
+                Check(timeline.Groups(ClipMark.Kill).Select(group => group[1]).SequenceEqual(new[] { 3.0, 1 }) && timeline.Groups(ClipMark.Death).Count == 1, "Nearby marks were not grouped."); timeline.DrawToBitmap(image, new System.Drawing.Rectangle(0, 0, 720, 48));
+                var colors = new HashSet<int>(); for (int x = 0; x < 720; x++) for (int y = 0; y < 20; y++) colors.Add(image.GetPixel(x, y).ToArgb()); Check(new[] { Theme.Accent, Theme.Gold, Theme.Blue }.All(color => colors.Contains(color.ToArgb())), "Mark icons are not drawn.");
+            }
+            report.AppendLine("MARK_ICONS_COLORS_AND_GROUPING: PASS");
             string broken = Path.Combine(root, "broken.mp4"); File.WriteAllText(broken, "not a video"); Check(await ThrowsAsync<IOException>(() => ClipTools.Cut(Entry(broken), 0, 3, CancellationToken.None)), "Broken video was exported.");
             Check(Directory.GetFiles(root, "*.partial.*").Length == 0 && Directory.GetFiles(root).Length == 8, "Fragment export left temporary files.");
             report.AppendLine("LOSSLESS_CUT_MP4_MKV_KEYFRAME_CHAPTERS_WAVEFORM_CANCEL_ERROR_SOURCE_UNCHANGED: PASS");
@@ -189,12 +195,12 @@ namespace ReplayLite
             try
             {
                 var sources = new[] { "gradients=s=640x360:r=30:type=spiral:speed=.02:c0=0x10243a:c1=0x5bd4b0:c2=0x2a6f97:n=3", "gradients=s=640x360:r=30:c0=0x123a5a:c1=0x5bd4b0:x0=0:y0=0:x1=640:y1=360", "gradients=s=640x360:r=30:type=radial:speed=.02:c0=0xf2b880:c1=0x2b2140:n=2", "gradients=s=640x360:r=30:c0=0x3b1f5e:c1=0xe38b6d:x0=0:y0=360:x1=640:y1=0", "life=s=160x90:r=30:mold=10:life_color=0x5bd4b0:death_color=0x14202b,scale=640:360:flags=neighbor", "gradients=s=640x360:r=30:c0=0x0d2b45:c1=0x8d697a:x0=640:y0=0:x1=0:y1=360" };
-                var names = new[] { "Аркада", "Гонки", "Аркада", "Стратегия", "Гонки", "Стратегия" }; string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(HighlightTests.Marks("mkkda", 1.2, 4.2, 5.6, 7.4, 9.5), 12), new UTF8Encoding(false));
+                var names = new[] { "Аркада", "Гонки", "Аркада", "Стратегия", "Гонки", "Стратегия" }; string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(HighlightTests.Marks("mkkkda", 1.2, 4.2, 4.4, 6.2, 7.6, 9.5), 12), new UTF8Encoding(false));
                 for (int i = 0; i < sources.Length; i++)
                 {
                     string path = Path.Combine(videos, names[i] + "-2026-12-28_18-0" + i + ".mp4");
                     await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-f", "lavfi", "-i", sources[i], "-f", "lavfi", "-i", "aevalsrc='0.7*sin(700*t)*abs(sin(1.7*t)*sin(0.6*t))':s=48000", "-i", meta, "-map_chapters", "2", "-t", "12", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", path }, 1024, CancellationToken.None, 60000);
-                    clipIndex.Register(path, names[i], i % 3 == 0 ? 2 : 0);
+                    clipIndex.Register(path, names[i], i % 3 == 0 ? 3 : 0);
                 }
                 foreach (string language in new[] { "ru", "en" })
                 {
