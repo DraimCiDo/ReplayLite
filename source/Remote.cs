@@ -15,7 +15,7 @@ namespace ReplayLite
         internal const string PipeName = "ReplayLite.Control"; const int MaximumClients = 4, MaximumLine = 1024, MaximumQueue = 32;
         sealed class Client { public NamedPipeServerStream Pipe; public readonly Queue<string> Pending = new Queue<string>(); public bool Writing; }
         readonly object gate = new object(); readonly List<Client> clients = new List<Client>(); readonly CancellationTokenSource stop = new CancellationTokenSource(); readonly SemaphoreSlim slots = new SemaphoreSlim(MaximumClients, MaximumClients);
-        readonly string name; readonly Func<string> hello; readonly Action<string> command; bool disposed;
+        readonly string name; readonly Func<string> hello; readonly Action<string> command; bool disposed; NamedPipeServerStream waiting;
         internal int Count { get { lock (gate) return clients.Count; } }
         internal RemoteServer(string name, Func<string> hello, Action<string> command) { this.name = name; this.hello = hello; this.command = command; Task.Run(() => Accept()); }
         NamedPipeServerStream Create()
@@ -31,7 +31,7 @@ namespace ReplayLite
                 while (!stop.IsCancellationRequested)
                 {
                     await slots.WaitAsync(stop.Token); NamedPipeServerStream pipe = null; bool accepted = false;
-                    try { pipe = Create(); await pipe.WaitForConnectionAsync(stop.Token); accepted = true; }
+                    try { pipe = Create(); lock (gate) { if (disposed) return; waiting = pipe; } await pipe.WaitForConnectionAsync(stop.Token); lock (gate) { waiting = null; accepted = !disposed; } }
                     catch (IOException) { if (pipe == null) return; } catch (UnauthorizedAccessException) { return; }
                     finally { if (!accepted) { if (pipe != null) pipe.Dispose(); slots.Release(); } }
                     if (accepted) { var ignored = Serve(new Client { Pipe = pipe }); }
@@ -80,6 +80,6 @@ namespace ReplayLite
             }
         }
         public void Dispose()
-        { Client[] targets; lock (gate) { if (disposed) return; disposed = true; targets = clients.ToArray(); } stop.Cancel(); foreach (var client in targets) client.Pipe.Dispose(); }
+        { Client[] targets; NamedPipeServerStream open; lock (gate) { if (disposed) return; disposed = true; targets = clients.ToArray(); open = waiting; waiting = null; } stop.Cancel(); if (open != null) open.Dispose(); foreach (var client in targets) client.Pipe.Dispose(); }
     }
 }
