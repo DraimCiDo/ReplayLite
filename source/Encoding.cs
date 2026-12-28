@@ -70,7 +70,7 @@ namespace ReplayLite
     }
     public sealed partial class Settings
     {
-        public string Encoder = "auto", ExtraAudio = ""; public bool Hdr, Whole, NoiseReduction, Remote = true, SidebarCollapsed; public int Transparency;
+        public string Encoder = "auto", ExtraAudio = "", AppAudio = ""; public bool Hdr, Whole, NoiseReduction, Remote = true, SidebarCollapsed; public int Transparency;
         internal string ActualCodec { get { return Encoder == "x264" ? "h264" : Codec; } }
         bool LoadExtra(string key, string value)
         {
@@ -79,6 +79,7 @@ namespace ReplayLite
             {
                 case "Encoder": if (value == "auto" || value == "x264") Encoder = value; return true;
                 case "ExtraAudio": ExtraAudio = ExtraDevice.Format(ExtraDevice.Parse(value)); return true;
+                case "AppAudio": AppAudio = AppSound.Format(app => AppSound.Mode(value, app)); return true;
                 case "Hdr": if (bool.TryParse(value, out flag)) Hdr = flag; return true;
                 case "Whole": if (bool.TryParse(value, out flag)) Whole = flag; return true;
                 case "NoiseReduction": if (bool.TryParse(value, out flag)) NoiseReduction = flag; return true;
@@ -88,7 +89,7 @@ namespace ReplayLite
             }
             return false;
         }
-        string[] ExtraLines() { return new[] { "Encoder=" + Encoder, "ExtraAudio=" + ExtraAudio, "Hdr=" + Hdr, "Whole=" + Whole, "NoiseReduction=" + NoiseReduction, "Remote=" + Remote, "SidebarCollapsed=" + SidebarCollapsed, "Transparency=" + Transparency }; }
+        string[] ExtraLines() { return new[] { "Encoder=" + Encoder, "ExtraAudio=" + ExtraAudio, "AppAudio=" + AppAudio, "Hdr=" + Hdr, "Whole=" + Whole, "NoiseReduction=" + NoiseReduction, "Remote=" + Remote, "SidebarCollapsed=" + SidebarCollapsed, "Transparency=" + Transparency }; }
     }
     public sealed partial class Recorder
     {

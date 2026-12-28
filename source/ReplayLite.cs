@@ -367,14 +367,15 @@ namespace ReplayLite
                 if (!sourceChosen) { sourceChosen = true; if (Shrinks && Window == IntPtr.Zero) graphicsCapture = true; }
                 canvas = Source.IsEmpty ? Source : GameWindows.Fit(Source, Config.Resolution); pendingCanvas = System.Drawing.Size.Empty; WindowBlack = false;
                 Config.ValidatePreferences();
-                if (Config.Audio == "both" || Config.Audio == "system") audio.Add(new AudioPipe(true, Config.SystemDevice, Config.SystemVolume));
+                if (Config.Audio == "both" || Config.Audio == "system") { var apart = AppSound.With(Config.AppAudio, "track", "off"); audio.Add(apart.Length == 0 ? new AudioPipe(true, Config.SystemDevice, Config.SystemVolume) : AppSound.Pipe(apart, true, Config.SystemDevice, Config.SystemVolume)); }
                 if (Config.Audio == "both" || Config.Audio == "microphone") audio.Add(new AudioPipe(false, Config.MicrophoneDevice, Config.MicrophoneVolume));
                 if (Config.Audio != "none") foreach (var device in ExtraDevice.Parse(Config.ExtraAudio)) if (!(device.System ? Config.SystemDevice : Config.MicrophoneDevice).Equals(device.Id)) audio.Add(new AudioPipe(device.System, device.Id, device.System ? Config.SystemVolume : Config.MicrophoneVolume) { Title = AudioChoice.NameOf(device.Id) });
+                var own = Config.Audio == "none" ? new AppSound[0] : AppSound.With(Config.AppAudio, "track"); foreach (var app in own) { var pipe = AppSound.Pipe(new[] { app }, false, "", Config.SystemVolume); pipe.Title = app.Title; audio.Add(pipe); }
                 foreach (var a in audio) a.Start();
                 var args = new List<string> { "-hide_banner", "-loglevel", "warning", "-y", "-filter_threads", "1", "-filter_complex_threads", "1", "-init_hw_device", "d3d11va=capture:" + Config.DisplayAdapter, "-filter_hw_device", "capture" };
                 foreach (var a in audio) args.AddRange(new[] { "-thread_queue_size", "32", "-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", a.InputPath });
                 string graph = VideoGraph() + "[v]";
-                bool tracks = audio.Count > 1 && Config.SeparateTracks; string[] maps; graph += AudioMix.Graph(audio.Select(a => !a.SystemAudio).ToArray(), Config.NoiseReduction, tracks, out maps); NameTracks(tracks);
+                bool tracks = audio.Count > 1 && (Config.SeparateTracks || own.Length > 0); string[] maps; graph += AudioMix.Graph(audio.Select(a => !a.SystemAudio).ToArray(), Config.NoiseReduction, tracks, out maps); NameTracks(tracks);
                 args.AddRange(new[] { "-filter_complex", graph, "-map", "[v]" }); args.AddRange(VideoEncoder.Arguments(Encoder, Config.ActualCodec, Config.RateControl, Hdr)); args.AddRange(VideoEncoder.Rate(Encoder, Config.RateControl, Config.Mbps));
                 args.AddRange(new[] { "-g", (Config.Fps * 2).ToString(), "-force_key_frames", "expr:gte(t,n_forced*2)", "-bf", "0", "-enc_time_base:v", "1:" + Config.Fps.ToString(CultureInfo.InvariantCulture), "-fps_mode", "vfr" });
                 foreach (string map in maps) args.AddRange(new[] { "-map", map });

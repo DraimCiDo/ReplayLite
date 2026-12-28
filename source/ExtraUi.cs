@@ -11,7 +11,7 @@ namespace ReplayLite
 {
     public sealed partial class MainForm
     {
-        SelectBox encoderChoice; ToggleSwitch hdrVideo, wholeRecording, noiseReduction, remoteControl, profileHdr, profileWhole; RangeBox transparency, profileSystemVolume, profileMicrophoneVolume; ActionButton extraAudio; RoundedMenu extraMenu;
+        SelectBox encoderChoice; ToggleSwitch hdrVideo, wholeRecording, noiseReduction, remoteControl, profileHdr, profileWhole; RangeBox transparency, profileSystemVolume, profileMicrophoneVolume; ActionButton extraAudio; SelectBox[] appSounds; RoundedMenu extraMenu;
         readonly ActionButton collapse = new ActionButton(); readonly Panel divider = new Panel(); bool sidebarCollapsed; RemoteServer remote; string remoteState;
         void BuildSidebarToggle()
         {
@@ -44,6 +44,11 @@ namespace ReplayLite
             hdrVideo = new ToggleSwitch(); AdvancedToggle(video, hdrVideo, L.T("Записывать HDR"), 0, 204, L.T("Пробная функция. 10-битная запись, если в Windows включён HDR. Нужны HEVC или AV1, исходное разрешение, запись всего экрана и видеокарта NVIDIA или AMD. Иначе запись идёт как обычно."));
             var sounds = advancedGroups[3]; noiseReduction = new ToggleSwitch(); AdvancedToggle(sounds, noiseReduction, L.T("Подавлять шум микрофона"), 344, 192, L.T("Убирает ровный фоновый шум: вентиляторы, гул, шипение. Чужие голоса и щелчки клавиш остаются. Немного нагружает процессор."));
             HelpLabel(sounds, L.T("Дополнительные устройства"), 0, 196, L.T("Записывает ещё до четырёх микрофонов или выходов звука. С включёнными отдельными дорожками каждое устройство получает свою.")); extraAudio = new ActionButton(); StyleButton(extraAudio, "", sounds, 0, 218, 314, 32, false); extraAudio.Font = new Font("Segoe UI", 9); extraAudio.Click += delegate { ShowExtraDevices(); };
+            appSounds = AppSound.All.Select((app, i) =>
+            {
+                var box = Choice(new[] { L.T("Вместе с компьютером"), L.T("Отдельной дорожкой"), L.T("Не записывать") }, 0);
+                AdvancedField(sounds, L.T("Звук: ") + app.Title, box, i * 344, 266, L.T("«Отдельной дорожкой» — звук программы пишется своей дорожкой, а общая остаётся первой. «Не записывать» — в клип он не попадёт. Нужна Windows 10 2004 или новее. Дополнительные выходы записывают всё, что на них звучит.")); return box;
+            }).ToArray(); ShowAppSounds(); foreach (var box in appSounds) box.SelectedIndexChanged += AdvancedChanged;
             var play = advancedGroups[6]; profileSystemVolume = new RangeBox(); profileMicrophoneVolume = new RangeBox(); profileHdr = new ToggleSwitch(); profileWhole = new ToggleSwitch();
             AdvancedField(play, L.T("Громкость компьютера · %"), profileSystemVolume, 0, 350, L.T("Громкость звука компьютера в записи этой игры.")); AdvancedField(play, L.T("Громкость микрофона · %"), profileMicrophoneVolume, 344, 350, L.T("Громкость голоса в записи этой игры."));
             AdvancedToggle(play, profileWhole, L.T("Записывать целиком"), 0, 420, L.T("Сохранять всю игру одним файлом после выхода.")); AdvancedToggle(play, profileHdr, L.T("Записывать HDR"), 344, 420, L.T("Условия те же, что в разделе «Видео»."));
@@ -57,12 +62,13 @@ namespace ReplayLite
         void ReadExtraSettings(bool capture)
         {
             if (encoderChoice == null) return;
-            if (capture) { settings.Encoder = encoderChoice.SelectedIndex == 1 ? "x264" : "auto"; settings.Hdr = hdrVideo.Checked; settings.Whole = wholeRecording.Checked; settings.NoiseReduction = noiseReduction.Checked; SyncActions(); }
+            if (capture) { settings.Encoder = encoderChoice.SelectedIndex == 1 ? "x264" : "auto"; settings.Hdr = hdrVideo.Checked; settings.Whole = wholeRecording.Checked; settings.NoiseReduction = noiseReduction.Checked; if (AppSound.Supported) settings.AppAudio = AppSound.Format(app => AppSound.Modes[Math.Max(0, appSounds[Array.FindIndex(AppSound.All, item => item.Key == app)].SelectedIndex)]); SyncActions(); }
             settings.Transparency = transparency.Value; ApplyTransparency(); if (settings.Remote != remoteControl.Checked) { settings.Remote = remoteControl.Checked; StartRemote(); }
         }
         void ExtraInputs(bool enabled)
-        { if (encoderChoice == null) return; codecChoice.Enabled = enabled && settings.Encoder != "x264"; hdrVideo.Enabled = enabled && settings.ActualCodec != "h264"; noiseReduction.Enabled = enabled && settings.Audio != "none"; extraAudio.Enabled = enabled && settings.Audio != "none"; }
-        void ResetExtraSettings() { encoderChoice.SelectedIndex = 0; hdrVideo.Checked = wholeRecording.Checked = noiseReduction.Checked = false; remoteControl.Checked = true; transparency.Value = 0; settings.ExtraAudio = ""; RefreshExtraDevices(); }
+        { if (encoderChoice == null) return; codecChoice.Enabled = enabled && settings.Encoder != "x264"; hdrVideo.Enabled = enabled && settings.ActualCodec != "h264"; noiseReduction.Enabled = enabled && settings.Audio != "none"; extraAudio.Enabled = enabled && settings.Audio != "none"; foreach (var box in appSounds) box.Enabled = enabled && settings.Audio != "none" && AppSound.Supported; }
+        void ShowAppSounds() { for (int i = 0; i < appSounds.Length; i++) appSounds[i].SelectedIndex = AppSound.Supported ? Array.IndexOf(AppSound.Modes, AppSound.Mode(settings.AppAudio, AppSound.All[i].Key)) : 0; }
+        void ResetExtraSettings() { encoderChoice.SelectedIndex = 0; hdrVideo.Checked = wholeRecording.Checked = noiseReduction.Checked = false; remoteControl.Checked = true; transparency.Value = 0; settings.ExtraAudio = ""; RefreshExtraDevices(); foreach (var box in appSounds) box.SelectedIndex = 0; }
         void ApplyTransparency() { double value = 1 - settings.Transparency / 100.0; if (Math.Abs(Opacity - value) > .001) Opacity = value; }
         void RefreshExtraDevices()
         { if (extraAudio == null) return; int count = ExtraDevice.Parse(settings.ExtraAudio).Count; extraAudio.Text = count == 0 ? L.T("Не выбраны") : L.T("Выбрано: ") + count; extraAudio.Invalidate(); }

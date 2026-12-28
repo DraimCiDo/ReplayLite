@@ -504,3 +504,8 @@ H.264 совместим с большинством устройств. Для 
 Следующий повтор	Next replay
 Сохранить кадр	Save frame
 Что записывать в этой игре. Микрофон берётся из раздела «Звук».	What to record in this game. The microphone comes from the Audio section.
+Вместе с компьютером	With computer sound
+Отдельной дорожкой	As a separate track
+Не записывать	Do not record
+«Отдельной дорожкой» — звук программы пишется своей дорожкой, а общая остаётся первой. «Не записывать» — в клип он не попадёт. Нужна Windows 10 2004 или новее. Дополнительные выходы записывают всё, что на них звучит.	“As a separate track” gives the program its own track; the mixed one stays first. “Do not record” keeps it out of the clip. Needs Windows 10 2004 or later. Extra outputs record everything they play.
+Windows не ответила на запрос звука программы.	Windows did not answer the program sound request.

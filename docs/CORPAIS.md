@@ -9,7 +9,7 @@ ReplayLite открывает локальный канал Windows `\\.\pipe\Re
 ## События
 
 ```json
-{"event":"state","protocol":1,"version":"0.6.0","recording":true,"waiting":false,"busy":false,"canSave":true,"game":"Dota 2","marks":2,"length":120,"whole":false,"hotkey":"Ctrl + Shift + F9","status":"Идёт фоновая запись","buffered":78.4}
+{"event":"state","protocol":1,"version":"0.5.0","recording":true,"waiting":false,"busy":false,"canSave":true,"game":"Dota 2","marks":2,"length":120,"whole":false,"hotkey":"Ctrl + Shift + F9","status":"Идёт фоновая запись","buffered":78.4}
 {"event":"saved","path":"D:\\Видео\\Replay.mp4","game":"Dota 2","kills":3,"whole":false}
 ```
 

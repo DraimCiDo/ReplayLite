@@ -17,10 +17,10 @@ namespace ReplayLite
         static async Task<string> Tool(string name, params string[] args) { return Encoding.UTF8.GetString(await ClipProcess.Read(name, args, 262144, CancellationToken.None, 30000)); }
         internal static void Preferences(StringBuilder report, string file)
         {
-            var saved = new Settings { Encoder = "x264", Codec = "av1", ExtraAudio = "in:{a}.{b};out:{c}.{d}", Hdr = true, Whole = true, NoiseReduction = true, Remote = false, SidebarCollapsed = true, Transparency = 25 }; saved.SaveToFile(file); var loaded = Settings.LoadFromFile(file);
-            Check(loaded.Encoder == "x264" && loaded.ActualCodec == "h264" && loaded.Codec == "av1" && loaded.ExtraAudio == saved.ExtraAudio && loaded.Hdr && loaded.Whole && loaded.NoiseReduction && !loaded.Remote && loaded.SidebarCollapsed && loaded.Transparency == 25, "0.6 preferences failed round-trip.");
-            File.WriteAllText(file, "Encoder=cpu\nExtraAudio=bad;in:;in:a;in:a;in:b;out:c;out:d;in:e\nTransparency=900\nHdr=1\n"); loaded = Settings.LoadFromFile(file);
-            Check(loaded.Encoder == "auto" && loaded.ExtraAudio == "in:a;in:b;out:c;out:d" && loaded.Transparency == 50 && !loaded.Hdr && !loaded.Whole && loaded.Remote && !loaded.SidebarCollapsed, "Damaged 0.6 preferences were trusted.");
+            var saved = new Settings { Encoder = "x264", Codec = "av1", ExtraAudio = "in:{a}.{b};out:{c}.{d}", AppAudio = "discord:off;spotify:track", Hdr = true, Whole = true, NoiseReduction = true, Remote = false, SidebarCollapsed = true, Transparency = 25 }; saved.SaveToFile(file); var loaded = Settings.LoadFromFile(file);
+            Check(loaded.Encoder == "x264" && loaded.ActualCodec == "h264" && loaded.Codec == "av1" && loaded.ExtraAudio == saved.ExtraAudio && loaded.AppAudio == saved.AppAudio && loaded.Hdr && loaded.Whole && loaded.NoiseReduction && !loaded.Remote && loaded.SidebarCollapsed && loaded.Transparency == 25, "Extra preferences failed round-trip.");
+            File.WriteAllText(file, "Encoder=cpu\nExtraAudio=bad;in:;in:a;in:a;in:b;out:c;out:d;in:e\nAppAudio=spotify:off;discord:x;steam:off\nTransparency=900\nHdr=1\n"); loaded = Settings.LoadFromFile(file);
+            Check(loaded.Encoder == "auto" && loaded.ExtraAudio == "in:a;in:b;out:c;out:d" && loaded.AppAudio == "spotify:off" && loaded.Transparency == 50 && !loaded.Hdr && !loaded.Whole && loaded.Remote && !loaded.SidebarCollapsed, "Damaged extra preferences were trusted.");
             report.AppendLine("EXTRA_PREFERENCES_ROUNDTRIP_DEFAULTS_AND_DAMAGE: PASS");
         }
         internal static async Task Encoders(StringBuilder report, string root)
@@ -44,6 +44,24 @@ namespace ReplayLite
             mix.AddRange(new[] { "-filter_complex", graph }); foreach (string map in maps) mix.AddRange(new[] { "-map", map }); mix.AddRange(new[] { "-c:a", "aac", mixed }); await ClipProcess.Read("ffmpeg.exe", mix, 4096, CancellationToken.None, 30000);
             Func<int, Task<double>> level = async track => { var data = await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-ss", "2", "-i", mixed, "-map", "0:a:" + track, "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1" }, 65536, CancellationToken.None, 30000); double sum = 0; for (int i = 0; i + 1 < data.Length; i += 2) { double value = BitConverter.ToInt16(data, i); sum += value * value; } return Math.Sqrt(sum / (data.Length / 2)); };
             double cleaned = await level(2), untouched = await level(4), voice = await level(3); Check(cleaned * 4 < untouched && voice > 1000, "Noise reduction is wrong: " + cleaned + " / " + untouched + " / " + voice); report.AppendLine("FOUR_AUDIO_SOURCES_TRACKS_AND_MICROPHONE_NOISE_REDUCTION: PASS");
+        }
+        static ProcessNode Node(int id, int parent, string name, long started) { return new ProcessNode { Id = id, Parent = parent, Name = name, Started = started }; }
+        internal static void AppAudio(StringBuilder report)
+        {
+            var files = new[] { "discord.exe", "Spotify.exe" }; var nodes = new List<ProcessNode> { Node(0, 0, "Idle", 0), Node(5, 0, "explorer.exe", 10), Node(6, 5, "steam.exe", 20), Node(7, 6, "game.exe", 30), Node(8, 5, "chrome.exe", 20), Node(9, 8, "chrome.exe", 21) };
+            Func<int[], bool, string> plan = (sounds, except) => string.Join(",", ProcessNode.Plan(nodes, () => sounds, files, except)); var heard = new[] { 0, 5, 6, 7, 9, 11, 21, 99 };
+            Check(plan(heard, true) == "0" && plan(heard, false) == "", "Missing programs changed the capture."); nodes.AddRange(new[] { Node(10, 5, "Discord.exe", 40), Node(11, 10, "Discord.exe", 41) }); Check(plan(heard, true) == "-10" && plan(heard, false) == "10", "One program is wrong: " + plan(heard, true) + " / " + plan(heard, false));
+            nodes.AddRange(new[] { Node(20, 6, "Spotify.exe", 50), Node(21, 20, "Spotify.exe", 51) }); Check(plan(heard, true) == "7,9" && plan(heard, false) == "10,20", "Two programs are wrong: " + plan(heard, true) + " / " + plan(heard, false));
+            nodes[nodes.FindIndex(node => node.Id == 20)] = Node(20, 7, "Spotify.exe", 25); Check(plan(heard, true) == "6,9", "A reused process number is trusted: " + plan(heard, true)); report.AppendLine("APP_AUDIO_PROCESS_SELECTION: PASS");
+            Check(ProcessNode.Snapshot().Exists(node => node.Id == System.Diagnostics.Process.GetCurrentProcess().Id && node.Started > 0 && node.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)), "Process list is wrong.");
+            if (!AppSound.Supported) { report.AppendLine("APP_AUDIO_WINDOWS_CAPTURE: SKIPPED (Windows is too old)"); return; }
+            int own = System.Diagnostics.Process.GetCurrentProcess().Id; string problem = null; long[] bytes = new long[2];
+            var work = Task.Run(delegate
+            {
+                for (int i = 0; i < 2; i++) using (var source = new ProcessAudioSource(own, i == 0)) { source.Start(); var values = new float[1920]; for (int n = 0; n < 25; n++) { source.Read(values); Thread.Sleep(20); } problem = problem ?? source.Failure; bytes[i] = source.CapturedBytes; }
+                using (var source = new AppAudioSource(new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName + ".exe" }, true, "")) { source.Start(); Check(source.Parts.Length == 1 && source.Parts[0] < 0 && source.Read(new float[1920]) == 1920, "Exclusion did not start."); }
+            });
+            Check(work.Wait(20000), "Program sound capture hangs."); Check(problem == null, "Program sound capture failed: " + problem); report.AppendLine("APP_AUDIO_BYTES_INCLUDE_EXCLUDE=" + bytes[0] + "," + bytes[1]); report.AppendLine("APP_AUDIO_WINDOWS_CAPTURE: PASS");
         }
         internal static async Task Pipe(StringBuilder report)
         {
@@ -79,6 +97,7 @@ namespace ReplayLite
             encoderChoice.SelectedIndex = 1; if (settings.Encoder != "x264" || codecChoice.Enabled || hdrVideo.Enabled) throw new Exception("Software encoder keeps GPU codecs."); encoderChoice.SelectedIndex = 0; codecChoice.SelectedIndex = 1; if (!codecChoice.Enabled || !hdrVideo.Enabled) throw new Exception("HDR is unavailable for HEVC."); codecChoice.SelectedIndex = 0;
             wholeRecording.Checked = noiseReduction.Checked = true; if (!settings.Whole || !settings.NoiseReduction) throw new Exception("Recording switches did not apply."); wholeRecording.Checked = noiseReduction.Checked = false;
             ToggleExtraDevice(false, "{test}"); if (settings.ExtraAudio != "in:{test}" || extraAudio.Text != "Выбрано: 1") throw new Exception("Extra device was not chosen."); ToggleExtraDevice(false, "{test}"); if (settings.ExtraAudio != "") throw new Exception("Extra device was not removed.");
+            appSounds[0].SelectedIndex = 2; appSounds[1].SelectedIndex = 1; if (settings.AppAudio != "discord:off;spotify:track") throw new Exception("Program sound was not chosen: " + settings.AppAudio); foreach (var box in appSounds) box.SelectedIndex = 0; if (settings.AppAudio != "") throw new Exception("Program sound was not returned.");
             report.AppendLine("ENCODER_HDR_WHOLE_NOISE_TRANSPARENCY_AND_EXTRA_DEVICES_UI: PASS");
             string name = "ReplayLite-test-" + Guid.NewGuid().ToString("N"); using (var policy = new MainForm(true, true))
             {

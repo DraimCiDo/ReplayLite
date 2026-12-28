@@ -151,7 +151,7 @@ namespace ReplayLite
         async Task VerifyFeaturesForTest(StringBuilder report)
         {
             string home = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".deps-cache", "features-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(home);
-            FeatureTests.Games(report); FeatureTests.Preferences(report, Path.Combine(home, "settings.txt")); FeatureTests.Index(report, Path.Combine(home, "clips")); ExtraTests.Preferences(report, Path.Combine(home, "extra.txt")); await ExtraTests.Encoders(report, Path.Combine(home, "encoders")); await ExtraTests.Pipe(report);
+            FeatureTests.Games(report); FeatureTests.Preferences(report, Path.Combine(home, "settings.txt")); FeatureTests.Index(report, Path.Combine(home, "clips")); ExtraTests.Preferences(report, Path.Combine(home, "extra.txt")); ExtraTests.AppAudio(report); await ExtraTests.Encoders(report, Path.Combine(home, "encoders")); await ExtraTests.Pipe(report);
             string file = Path.Combine(Settings.Home, "settings.txt"); bool existed = File.Exists(file); byte[] stored = existed ? File.ReadAllBytes(file) : null; var original = settings.MarkHotkey;
             try
             {
