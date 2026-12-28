@@ -24,6 +24,7 @@ namespace ReplayLite
         void ShowCue() { cue.Visible = cue.Text.Length > 0 && editor.TextLength == 0; }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (editor != null) { editor.Font = Font; LayoutEditor(); } }
         protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); if (editor != null) editor.ForeColor = ForeColor; }
+        protected override bool ScaleChildren { get { return false; } }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); LayoutEditor(); }
         void LayoutEditor() { if (editor != null) editor.SetBounds(10, Math.Max(3, (Height - editor.PreferredHeight) / 2), Math.Max(1, Width - 20), editor.PreferredHeight); if (cue != null && editor != null) cue.SetBounds(12, editor.Top, Math.Max(1, Width - 22), editor.PreferredHeight); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); editor.Visible = Enabled; Invalidate(); }
@@ -170,7 +171,8 @@ namespace ReplayLite
             slider.ValueCommitted += delegate { Commit(); };
         }
         void Commit() { if (synchronizing || committed == number.Value) return; committed = number.Value; if (ValueCommitted != null) ValueCommitted(this, EventArgs.Empty); }
-        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); slider.SetBounds(0, 3, Math.Max(20, Width - 108), 30); number.SetBounds(Math.Max(20, Width - 100), 0, 100, 36); }
+        protected override bool ScaleChildren { get { return false; } }
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); int box = Height * 100 / 36; slider.SetBounds(0, Height / 12, Math.Max(20, Width - box - 8), Height * 30 / 36); number.SetBounds(Math.Max(20, Width - box), 0, box, Height); }
         internal void SetInputName(string name) { AccessibleName = slider.AccessibleName = name; number.SetInputName(name); }
         internal void EditForTest(int value) { slider.Value = value; Commit(); }
     }
@@ -195,6 +197,7 @@ namespace ReplayLite
         protected override void OnBackColorChanged(EventArgs e) { base.OnBackColorChanged(e); if (editor != null) editor.BackColor = Theme.Input; }
         protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); if (editor != null) editor.ForeColor = ForeColor; }
         internal void SetInputName(string name) { AccessibleName = editor.AccessibleName = name; }
+        protected override bool ScaleChildren { get { return false; } }
         protected override void OnSizeChanged(EventArgs e) { editor.SetBounds(12, Math.Max(3, (Height - editor.PreferredHeight) / 2), Math.Max(20, Width - 50), editor.PreferredHeight); base.OnSizeChanged(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (Enabled && e.Button == MouseButtons.Left) { if (e.X >= Width - 33) Value = Value + (e.Y < Height / 2 ? 1 : -1); else editor.Focus(); } base.OnMouseDown(e); }
         protected override void OnMouseWheel(MouseEventArgs e) { bool inSettings = false; for (Control parent = Parent; parent != null; parent = parent.Parent) if (parent is SettingsScrollPanel) { inSettings = true; break; } if (ContainsFocus && !inSettings) Value = Value + Math.Sign(e.Delta); base.OnMouseWheel(e); }

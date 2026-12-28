@@ -39,20 +39,26 @@ jobs:
       - name: Download pinned dependencies
         run: ./source/setup-deps.ps1
       - name: Compile EXE and icons
+        id: compile
         run: ./source/build.ps1
       - name: Use a full-size desktop
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep -Seconds 3
       - name: Check EXE version and UI
         run: ./source/check-build.ps1
       - name: Check library and embedded playback without GPU
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ./source/check-library.ps1
       - name: Check replay buffer reset without GPU
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ./source/check-buffer.ps1
       - name: Check audio disconnect and recovery without devices
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ./source/check-audio.ps1
       - name: Check desktop capture recovery without GPU
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ./source/check-capture-recovery.ps1
       - name: Check black capture detection and visible export without GPU
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
         run: ./source/check-capture-image.ps1
       - name: Capture interface images
         if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
