@@ -1,6 +1,6 @@
 # Проверка ReplayLite 0.5.0
 
-Дата: 28 декабря 2026. База: `main` `4b1f16b`, версия 0.4.4. Проверки выполнены в GitHub Actions `windows-2022` на свежей сборке: [запуск 52231610036](https://github.com/DraimCiDo/ReplayLite/actions/runs/52231610036), коммит `e526fbc`.
+Дата: 28 декабря 2026. База: `main` `4b1f16b`, версия 0.4.4. Проверки выполнены в GitHub Actions `windows-2022` на свежей сборке: [запуск 52232761893](https://github.com/DraimCiDo/ReplayLite/actions/runs/52232761893), коммит `386d670`.
 
 | Проверка | Что подтверждено |
 | --- | --- |
