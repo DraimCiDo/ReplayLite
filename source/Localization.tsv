@@ -488,7 +488,7 @@ CorpaIs на этом компьютере видит состояние зап�
 Микрофон:\u0020	Microphone:\u0020
 Устройства не найдены	No devices found
 Полная запись сохранена	Full recording saved
-\u0020· только через процессор	\u0020· processor only
+\u0020· только x264	\u0020· x264 only
 Выберите экран для записи. Видео сжимает видеокарта, к которой подключён монитор: NVIDIA, AMD или Intel.	Choose the screen to record. Video is encoded by the graphics card the monitor is connected to: NVIDIA, AMD or Intel.
 H.264 совместим с большинством устройств. Для HEVC и AV1 нужна поддержка видеокарты и плеера.	H.264 works with most devices. HEVC and AV1 need support from the graphics card and the player.
 Видеокарта этого экрана не поддерживается.\nВ разделе «Видео» можно выбрать кодировщик «Процессор».	This screen's graphics card is not supported.\nYou can choose the Processor encoder in the Video section.

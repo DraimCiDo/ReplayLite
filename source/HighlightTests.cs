@@ -38,7 +38,8 @@ namespace ReplayLite
             using (var source = HighlightSource.Listen("secret", false, found, 0))
             {
                 int port = source.Port; Func<string, Task> send = async body => Check(await Send(port, body) == "HTTP/1.1 200 OK", "Game data was rejected.");
-                Check((await Send(port, Cs("wrong", "live", 9, 9, 9))).Contains("403") && (await Send(port, "{broken")).Contains("403") && (await Send(port, "", "GET / HTTP/1.1\r\n\r\n")).Contains("400") && (await Send(port, "", "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n")).Contains("400") && all() == "" && events.Count == 0, "Untrusted request was accepted.");
+                var clock = System.Diagnostics.Stopwatch.StartNew(); var refused = new List<string>(); foreach (var request in new[] { new[] { Cs("wrong", "live", 9, 9, 9), null }, new[] { "{broken", null }, new[] { "", "GET / HTTP/1.1\r\n\r\n" }, new[] { "", "POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n" } }) refused.Add(await Send(port, request[0], request[1]) + " @" + clock.ElapsedMilliseconds);
+                Check(refused[0].Contains("403 ") && refused[1].Contains("403 ") && refused[2].Contains("400 ") && refused[3].Contains("400 ") && all() == "" && events.Count == 0, "Untrusted request was accepted: " + string.Join("; ", refused) + "; events " + events.Count);
                 await send(Cs("secret", "live", 10, 4, 2)); Check(events.Count == 1 && events[0] == "", "Existing score became a highlight."); events.Clear();
                 Check(await Send(port, Cs("secret", "live", 12, 4, 2), null, true) == "HTTP/1.1 200 OK" && all() == "kk", "Two kills were not reported: " + all()); events.Clear();
                 await send(Cs("secret", "live", 30, 30, 30, "8")); await send(Cs("secret", "live", 12, 4, 2)); Check(events.Count == 0, "Spectated player was reported.");

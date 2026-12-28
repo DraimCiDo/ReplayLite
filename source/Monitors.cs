@@ -9,7 +9,7 @@ namespace ReplayLite
     sealed class MonitorChoice
     {
         public string Id, DeviceName, Name; public int Adapter, Output, Width, Height, Rotation; public uint Vendor; public bool Primary, CanCapture, Hdr; public IntPtr Handle;
-        public override string ToString() { return Name + " · " + Width + "×" + Height + (Primary ? L.T(" · основной") : "") + (Hdr ? " · HDR" : "") + (Vendor != 0 && !CanCapture ? L.T(" · только через процессор") : ""); }
+        public override string ToString() { return Name + " · " + Width + "×" + Height + (Primary ? L.T(" · основной") : "") + (Hdr ? " · HDR" : "") + (Vendor != 0 && !CanCapture ? L.T(" · только x264") : ""); }
         internal bool CanEncode(string encoder) { return CanCapture || (encoder == "x264" && Vendor != 0); }
     }
     static class MonitorCatalog
