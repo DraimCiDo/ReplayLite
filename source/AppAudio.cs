@@ -158,17 +158,18 @@ namespace ReplayLite
         public void Start()
         {
             object activated = Activate(); client = (IClient)activated; var format = new Format { Tag = 3, Channels = 2, Rate = 48000, Bytes = 384000, Block = 8, Bits = 32 };
-            Marshal.ThrowExceptionForHR(client.Initialize(0, 0x00060000, 5000000, 0, ref format, IntPtr.Zero)); signal = new AutoResetEvent(false); Marshal.ThrowExceptionForHR(client.SetEventHandle(signal.SafeWaitHandle.DangerousGetHandle()));
-            var id = typeof(ICapture).GUID; object service; Marshal.ThrowExceptionForHR(client.GetService(ref id, out service)); capture = (ICapture)service; Marshal.ThrowExceptionForHR(client.Start());
+            Need("Initialize", client.Initialize(0, 0x00060000, 5000000, 0, ref format, IntPtr.Zero)); signal = new AutoResetEvent(false); Need("SetEventHandle", client.SetEventHandle(signal.SafeWaitHandle.DangerousGetHandle()));
+            var id = typeof(ICapture).GUID; object service; Need("GetService", client.GetService(ref id, out service)); capture = (ICapture)service; Need("Start", client.Start());
         }
+        static void Need(string step, int result) { if (result < 0) throw new COMException("Process loopback " + step + ": 0x" + result.ToString("X8"), result); }
         object Activate()
         {
             var options = new Activation { Type = 1, Process = process, Mode = include ? 0 : 1 }; int size = Marshal.SizeOf(typeof(Activation)); IntPtr memory = Marshal.AllocHGlobal(size); bool done = false; IOperation operation = null; var completion = new Completion();
             try
             {
                 Marshal.StructureToPtr(options, memory, false); var variant = new Variant { Type = 65, Size = size, Data = memory }; var id = typeof(IClient).GUID;
-                int started = ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref id, ref variant, completion, out operation); done = started < 0; Marshal.ThrowExceptionForHR(started);
-                done = completion.Done.WaitOne(3000); if (!done) throw new TimeoutException(L.T("Windows не ответила на запрос звука программы.")); int result; object activated; Marshal.ThrowExceptionForHR(operation.GetActivateResult(out result, out activated)); Marshal.ThrowExceptionForHR(result); return activated;
+                int started = ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref id, ref variant, completion, out operation); done = started < 0; Need("Activate", started);
+                done = completion.Done.WaitOne(3000); if (!done) throw new TimeoutException(L.T("Windows не ответила на запрос звука программы.")); int result; object activated; Need("GetActivateResult", operation.GetActivateResult(out result, out activated)); Need("Activation", result); return activated;
             }
             finally { if (done) { Marshal.FreeHGlobal(memory); completion.Done.Dispose(); } if (operation != null) Marshal.ReleaseComObject(operation); }
         }

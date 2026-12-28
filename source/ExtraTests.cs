@@ -58,6 +58,11 @@ namespace ReplayLite
             int own = System.Diagnostics.Process.GetCurrentProcess().Id; string problem = null; long[] bytes = new long[2];
             var work = Task.Run(delegate
             {
+                for (int i = 0; i < 12; i++)
+                {
+                    string line = "PROBE " + i; try { using (var source = new ProcessAudioSource(own, i % 2 == 0)) { source.Start(); if (i % 4 > 1) Thread.Sleep(200); line += " ok " + source.Read(new float[1920]) + " " + source.CapturedBytes; } } catch (Exception error) { line += " " + error.Message; } report.AppendLine(line + " root=" + string.Join(",", ProcessNode.Plan(ProcessNode.Snapshot(), () => new int[0], new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName + ".exe" }, true)) + " own=" + own);
+                }
+                Check(false, report.ToString().Substring(report.ToString().IndexOf("PROBE")));
                 for (int i = 0; i < 2; i++) using (var source = new ProcessAudioSource(own, i == 0)) { source.Start(); var values = new float[1920]; for (int n = 0; n < 25; n++) { source.Read(values); Thread.Sleep(20); } problem = problem ?? source.Failure; bytes[i] = source.CapturedBytes; }
                 using (var source = new AppAudioSource(new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName + ".exe" }, true, "")) { source.Start(); Check(source.Parts.Length == 1 && source.Parts[0] < 0 && source.Read(new float[1920]) == 1920, "Exclusion did not start."); }
             });
