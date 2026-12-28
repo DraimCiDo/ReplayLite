@@ -58,9 +58,12 @@ namespace ReplayLite
             int own = System.Diagnostics.Process.GetCurrentProcess().Id; string problem = null; long[] bytes = new long[2];
             var work = Task.Run(delegate
             {
-                for (int i = 0; i < 12; i++)
+                var kept = new List<ProcessAudioSource>();
+                for (int i = 0; i < 14; i++)
                 {
-                    string line = "PROBE " + i; try { using (var source = new ProcessAudioSource(own, i % 2 == 0)) { source.Start(); if (i % 4 > 1) Thread.Sleep(200); line += " ok " + source.Read(new float[1920]) + " " + source.CapturedBytes; } } catch (Exception error) { line += " " + error.Message; } report.AppendLine(line + " root=" + string.Join(",", ProcessNode.Plan(ProcessNode.Snapshot(), () => new int[0], new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName + ".exe" }, true)) + " own=" + own);
+                    bool hold = i < 6; string line = "PROBE " + i + (hold ? " hold" : " free"); var source = new ProcessAudioSource(own, i % 2 == 0); var clock = System.Diagnostics.Stopwatch.StartNew();
+                    try { source.Start(); Thread.Sleep(100); line += " ok " + source.Read(new float[1920]) + "/" + source.CapturedBytes; if (hold) kept.Add(source); } catch (Exception error) { line += " " + error.Message; }
+                    if (!hold || !kept.Contains(source)) source.Dispose(); if (i == 5) { foreach (var item in kept) item.Dispose(); kept.Clear(); } if (i >= 5) { GC.Collect(); GC.WaitForPendingFinalizers(); Thread.Sleep(i > 9 ? 1500 : 100); } report.AppendLine(line + " ms=" + clock.ElapsedMilliseconds);
                 }
                 Check(false, report.ToString().Substring(report.ToString().IndexOf("PROBE")));
                 for (int i = 0; i < 2; i++) using (var source = new ProcessAudioSource(own, i == 0)) { source.Start(); var values = new float[1920]; for (int n = 0; n < 25; n++) { source.Read(values); Thread.Sleep(20); } problem = problem ?? source.Failure; bytes[i] = source.CapturedBytes; }
