@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | P1 | Изучить код, FFmpeg, CorpaIs и обращения Segra | done |
 | P2 | Реализация и проверки | done |
-| P3 | CI, снимки, исправления | in progress |
-| P4 | README, CHANGELOG, инструкции, отчёт | in progress |
+| P3 | CI, снимки, исправления | done |
+| P4 | README, CHANGELOG, инструкции, отчёт | done |
 | P5 | Релиз | blocked: ждёт согласия |
 | P6 | Проверка на видеокартах | blocked: нет оборудования |
