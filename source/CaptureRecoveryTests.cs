@@ -211,6 +211,13 @@ namespace ReplayLite
             { await recorder.StartAsync(); Assert(capture.Graphs.Last().StartsWith("ddagrab=") && recorder.CaptureNote == null, "Matching resolution adds scaling"); await recorder.StopAsync(); }
             report.AppendLine("GPU_SCALING_FIRST_CPU_ONLY_AFTER_REPEATED_FAILURE_AND_NO_NEEDLESS_SCALING: PASS");
         }
+        internal static async Task<int> WindowTest(string root)
+        {
+            Directory.CreateDirectory(root); var report = new StringBuilder(); int exit = 1;
+            try { var work = Task.Run(async () => { await Windows(root, report); await Shrinking(root, report); }); Assert(await Task.WhenAny(work, Task.Delay(50000)) == work, "Window capture check timed out"); await work; exit = 0; }
+            catch (Exception error) { report.AppendLine("FAIL: " + error); }
+            File.WriteAllText(Path.Combine(root, "capture-window-test.txt"), report.ToString(), new UTF8Encoding(false)); return exit;
+        }
         internal static async Task<int> Run(string root)
         {
             Directory.CreateDirectory(root); var report = new StringBuilder(); var capture = new Capture(); int exit = 1;
@@ -345,7 +352,7 @@ namespace ReplayLite
                             Assert(startup.Running, "Canceled shutdown could not recover interrupted startup"); await startup.StopAsync();
                         }
                     }
-                    report.AppendLine("CANCELED_SHUTDOWN_RECOVERS_INTERRUPTED_INITIAL_START: PASS"); await Windows(root, report); await Shrinking(root, report); exit = 0;
+                    report.AppendLine("CANCELED_SHUTDOWN_RECOVERS_INTERRUPTED_INITIAL_START: PASS"); exit = 0;
                 }
                 catch (Exception error) { report.AppendLine("FAIL: " + error); report.AppendLine(recorder.ErrorLog); }
                 await recorder.StopAsync(); Assert(!recorder.Running, "Recovery recorder did not stop");

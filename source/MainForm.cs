@@ -70,7 +70,7 @@ namespace ReplayLite
             NavigationButton(update, "download", L.T("Обновления"), 596); update.AccessibleName = L.T("Проверить обновления"); update.Click += async delegate { await OpenUpdates(); };
             recordButton.Click += delegate { ShowSettings(false); }; settingsBack.Click += delegate { NavigateBack(); };
             libraryButton.Click += delegate { if (player != null && !highlightsView) ClosePlayer(); else ShowLibrary(); }; highlightsButton.Click += delegate { if (player != null && highlightsView) ClosePlayer(); else ShowLibrary(true); };
-            dock.SetBounds(214, 14, 908, 86); Controls.Add(dock); badge.SetBounds(972, 110, 150, 28); badge.BackColor = Theme.Background; Controls.Add(badge);
+            dock.SetBounds(214, 14, 908, 86); dock.BackColor = Theme.Background; Controls.Add(dock); badge.SetBounds(972, 110, 150, 28); badge.BackColor = Theme.Background; Controls.Add(badge);
             StyleButton(settingsBack, "", this, 214, 106, 36, 36, false); settingsBack.Glyph = NavigationGlyph.Back; settingsBack.AccessibleName = L.T("Назад"); settingsBack.Fill = Theme.Background; settingsBack.Radius = 18;
             pageHeading.SetBounds(214, 106, 700, 36); pageHeading.TextAlign = ContentAlignment.MiddleLeft; pageHeading.Font = new Font("Segoe UI", 15, FontStyle.Bold); pageHeading.ForeColor = Theme.Text; pageHeading.BackColor = Theme.Background; pageHeading.AutoEllipsis = true; Controls.Add(pageHeading);
             foreach (var page in new[] { recordingPage, libraryPage, settingsPage }) { page.SetBounds(214, 148, 908, 484); page.BackColor = Theme.Background; page.Visible = page == recordingPage; Controls.Add(page); }
@@ -214,7 +214,7 @@ namespace ReplayLite
             bool flash = updateFlashTicks > 0 && updateFlashTicks % 2 == 0;
             if (tick && updateFlashTicks > 0) updateFlashTicks--;
             bool attention = availableRelease != null;
-            update.Fill = attention ? Theme.Mix(Theme.Card, Theme.Accent, flash ? .32f : .14f) : Theme.Card;
+            update.Fill = attention ? Theme.Mix(Theme.Background, Theme.Accent, flash ? .32f : .14f) : Theme.Background;
             update.ForeColor = attention ? Theme.Accent : Theme.Muted;
             if (update.AttentionDot != attention) { update.AttentionDot = attention; update.Invalidate(); }
         }

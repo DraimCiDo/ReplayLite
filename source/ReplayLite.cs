@@ -741,13 +741,14 @@ namespace ReplayLite
             if (args.Length == 2 && args[0] == "--buffer-test") return SelfTest.BufferResetTest(args[1]).GetAwaiter().GetResult();
             if (args.Length == 2 && args[0] == "--audio-test") return AudioRecoveryTests.Run(args[1]).GetAwaiter().GetResult();
             if (args.Length == 2 && args[0] == "--capture-recovery-test") return CaptureRecoveryTests.Run(args[1]).GetAwaiter().GetResult();
+            if (args.Length == 2 && args[0] == "--capture-window-test") return CaptureRecoveryTests.WindowTest(args[1]).GetAwaiter().GetResult();
             if (args.Length == 2 && args[0] == "--capture-image-test") return CaptureRecoveryTests.ImageTest(args[1]).GetAwaiter().GetResult();
             if (args.Length == 2 && args[0] == "--capture-image-live-test") return SelfTest.ImageLiveTest(args[1]);
             if (args.Length == 2 && args[0] == "--job-test") { SelfTest.JobExitTest(args[1]); return 0; }
             if (args.Length == 2 && args[0] == "--capture-screens")
                 using (var form = new MainForm(false, true))
                 {
-                    int exitCode = 1; Directory.CreateDirectory(args[1]);
+                    int exitCode = 1; Directory.CreateDirectory(args[1]); Cursor.Position = Point.Empty;
                     form.Shown += async delegate { try { await form.CaptureScreensAsync(args[1]); exitCode = 0; } catch (Exception error) { File.WriteAllText(Path.Combine(args[1], "error.txt"), error.ToString()); } finally { Application.ExitThread(); } };
                     Application.Run(form); return exitCode;
                 }

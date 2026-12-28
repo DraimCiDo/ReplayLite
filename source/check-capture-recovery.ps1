@@ -1,9 +1,16 @@
 $ErrorActionPreference = 'Stop'
 $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $appRoot = Split-Path -Parent $PSScriptRoot
-$testRoot = Join-Path $appRoot ('.deps-cache\capture-recovery-' + [Guid]::NewGuid().ToString('N'))
-$process = Start-Process -FilePath (Join-Path $appRoot 'ReplayLite.exe') -ArgumentList '--capture-recovery-test', ('"' + $testRoot + '"') -WindowStyle Hidden -PassThru
-if (-not $process.WaitForExit(60000)) { $process.Kill(); throw 'Capture recovery check timed out' }
-$result = [IO.File]::ReadAllText((Join-Path $testRoot 'capture-recovery-test.txt'))
-if ($process.ExitCode -ne 0) { throw $result }
-Write-Output $result
+$checks = foreach ($name in 'capture-recovery', 'capture-window') {
+    $root = Join-Path $appRoot (".deps-cache\$name-" + [Guid]::NewGuid().ToString('N'))
+    $process = Start-Process -FilePath (Join-Path $appRoot 'ReplayLite.exe') -ArgumentList "--$name-test", ('"' + $root + '"') -WindowStyle Hidden -PassThru
+    [pscustomobject]@{ Name = $name; Process = $process; Report = Join-Path $root "$name-test.txt" }
+}
+$failed = $false; $deadline = [DateTime]::UtcNow.AddSeconds(75)
+foreach ($check in $checks) {
+    $left = [Math]::Max(0, [int]($deadline - [DateTime]::UtcNow).TotalMilliseconds)
+    if (-not $check.Process.WaitForExit($left)) { $check.Process.Kill(); Write-Output "$($check.Name): timed out"; $failed = $true; continue }
+    Write-Output ([IO.File]::ReadAllText($check.Report))
+    if ($check.Process.ExitCode -ne 0) { $failed = $true }
+}
+if ($failed) { throw 'Capture recovery check failed' }

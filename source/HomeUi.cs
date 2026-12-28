@@ -18,7 +18,7 @@ namespace ReplayLite
         CancellationTokenSource recentCancel; Task recentLoading = Task.FromResult(0); string recentKey = ""; bool previewRecent;
         void BuildHome()
         {
-            var now = Card(recordingPage, 0, 0, 380, 190); gameBadge.SetBounds(20, 18, 44, 44); now.Controls.Add(gameBadge);
+            var now = Card(recordingPage, 0, 0, 380, 190); gameBadge.BackColor = autoBadge.BackColor = Theme.Card; gameBadge.SetBounds(20, 18, 44, 44); now.Controls.Add(gameBadge);
             gameTitle.SetBounds(20, 76, 340, 28); gameTitle.Font = new Font("Segoe UI", 13, FontStyle.Bold); gameTitle.ForeColor = Theme.Text; gameTitle.BackColor = Theme.Card; gameTitle.AutoEllipsis = true; now.Controls.Add(gameTitle);
             gameStatus.SetBounds(20, 105, 340, 20); gameStatus.Font = new Font("Segoe UI", 9); gameStatus.ForeColor = Theme.Muted; gameStatus.BackColor = Theme.Card; gameStatus.AutoEllipsis = true; now.Controls.Add(gameStatus);
             videoSummary.SetBounds(20, 134, 340, 38); videoSummary.Font = new Font("Segoe UI", 9); videoSummary.ForeColor = Theme.Text; videoSummary.BackColor = Theme.Card; videoSummary.AutoEllipsis = true; now.Controls.Add(videoSummary);
