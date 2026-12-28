@@ -90,7 +90,7 @@ namespace ReplayLite
             File.SetLastWriteTimeUtc(first, date.AddDays(1)); await DropForTest(first); if (!File.Exists(Path.Combine(target, "Мой ролик-2.mp4")) || File.GetLastWriteTimeUtc(copy) != date) throw new Exception("Name conflict replaced a video.");
             clipIndex.Enforce(0, null); if (Directory.GetFiles(target).Length != 2) throw new Exception("Storage limit removed imported videos.");
             string other = Path.Combine(root, "import-other"); bool full = false, canceled = false; try { await ClipImport.CopyAsync(first, other, long.MaxValue / 2, none, CancellationToken.None); } catch (IOException) { full = true; }
-            string large = Path.Combine(from, "large.mp4"); File.Copy(video, large); using (var stream = new FileStream(large, FileMode.Open)) stream.SetLength(67108864);
+            string large = Path.Combine(from, "large.mp4"); File.Copy(first, large); using (var stream = new FileStream(large, FileMode.Open)) stream.SetLength(67108864);
             using (var cancel = new CancellationTokenSource()) { var stop = new StopImportForTest(cancel); try { await Task.Run(() => ClipImport.CopyAsync(large, other, 0, stop, cancel.Token)); } catch (OperationCanceledException) { canceled = true; } if (!stop.Reported) throw new Exception("Import was not canceled during copying."); }
             if (!full || !canceled || Directory.GetFiles(other).Length != 0) throw new Exception("Failed import left files: " + full + "/" + canceled); report.AppendLine("LIBRARY_IMPORT_DROP_COPY_DUPLICATE_CONFLICT_INVALID_SPACE_CANCEL_LIMIT: PASS");
         }
