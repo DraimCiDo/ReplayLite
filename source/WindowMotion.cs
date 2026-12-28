@@ -16,7 +16,7 @@ namespace ReplayLite
         {
             if (message.Msg == 0x0231)
             {
-                windowMoving = true; nextMoveBoundsSync = 0; hotkey.CancelCapture(); CloseSettingsPopups(); tips.Hide(this); StopAnimations();
+                windowMoving = true; nextMoveBoundsSync = 0; CancelHotkeyCapture(); CloseSettingsPopups(); tips.Hide(this); StopAnimations();
             }
             else if (message.Msg == 0x0232)
             {

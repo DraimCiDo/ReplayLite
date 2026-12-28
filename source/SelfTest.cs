@@ -189,6 +189,7 @@ namespace ReplayLite
                 catch (Exception e) { report.AppendLine("FAIL: " + e); }
                 await recorder.StopAsync();
             }
+            if (exit == 0) try { await FeatureTests.Recording(report, Path.Combine(root, "Метки и дорожки")); } catch (Exception e) { exit = 1; report.AppendLine("FAIL: " + e); }
             File.WriteAllText(Path.Combine(root, "buffer-test.txt"), report.ToString(), new UTF8Encoding(false)); return exit;
         }
         static async Task<string[]> PacketHashes(string video)

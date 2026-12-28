@@ -105,7 +105,6 @@ Windows завершает сеанс.	Windows is ending the session.
 Идёт запись	Recording
 Идёт фоновая запись	Background recording is on
 Имя клипа	Clip filename
-Имя: используйте {date}, {time}, {monitor}; без расширения и символов \\ / : * ? \" < > |.	Filename: use {date}, {time}, {monitor}; no extension or characters \\ / : * ? \" < > |.
 Используется резервный захват Windows Graphics Capture.\nКадры кодируются на видеокарте.	Using fallback Windows Graphics Capture.\nVideo is encoded on the GPU.
 Исходное · GPU	Native · GPU
 Клавиши и отклик	Shortcut and feedback
@@ -336,3 +335,68 @@ CBR держит примерно постоянный поток данных. 
 Не удалось отправить клип в корзину.	Could not send the clip to the Recycle Bin.
 Отправить клип в корзину?\n	Send this clip to the Recycle Bin?\n
 Видеобуфер начат заново после восстановления захвата.\nНовые кадры уже записываются.	Video buffer restarted after capture recovery.\nNew frames are already being recorded.
+Имя: используйте {date}, {time}, {monitor}, {game}; без расширения и символов \ / : * ? " < > |.	Name: use {date}, {time}, {monitor}, {game}; no extension or characters \ / : * ? " < > |.
+Включать запись с игрой	Record when a game runs
+Когда на экране появится игра, буфер включится сам. Через минуту после выхода из неё он выключится. Включённая вручную запись не останавливается.	The buffer turns on when a game comes to the foreground and off a minute after the game exits. A recording you started yourself is never stopped.
+Поставить метку	Add a mark
+Сочетание занято другой программой.\nВыберите другое или ставьте метки кнопкой.	Another program uses this shortcut.\nChoose another or use the button.
+Эта комбинация уже сохраняет повтор. Выбери другую.	This shortcut already saves a replay. Choose another.
+Эта комбинация уже ставит метку. Выбери другую.	This shortcut already adds a mark. Choose another.
+Сочетание:\u0020	Shortcut:\u0020
+Меток в буфере:\u0020	Marks in buffer:\u0020
+Игра не обнаружена.	No game detected.
+Игра:\u0020	Game:\u0020
+Запись включена автоматически.	Recording started automatically.
+Недопустимый список игр — изменения не применены	Invalid game list — changes not applied
+Выберите EXE игры	Choose the game EXE
+Старые повторы сверх лимита будут удаляться безвозвратно, минуя корзину. Включить?	Old replays above the limit will be deleted permanently, bypassing the Recycle Bin. Turn on?
+Недопустимое имя файла.	Invalid file name.
+Файл с таким именем уже есть.	A file with this name already exists.
+Дополнительные игры	Additional games
+Игры из Steam, Epic, Riot, GOG, Xbox, EA, Ubisoft и Rockstar распознаются по папке установки. Для остальных добавьте EXE; несколько имён разделяются точкой с запятой.	Games from Steam, Epic, Riot, GOG, Xbox, EA, Ubisoft and Rockstar are recognised by install folder. Add an EXE for others; separate names with semicolons.
+Добавить	Add
+Игра, дата и время	Game, date and time
+Вставьте {date} для даты, {time} для времени, {monitor} для номера экрана, {game} для названия игры. Также доступен {YYYY-MM-DD_HH-MM-SS}. Расширение добавится само; одинаковые имена получат номер.	Insert {date} for the date, {time} for the time, {monitor} for the display number, {game} for the game name. {YYYY-MM-DD_HH-MM-SS} also works. The extension is added automatically; duplicate names get a number.
+Ограничить место	Limit storage
+После сохранения безвозвратно удаляет самые старые повторы, пока их общий размер больше лимита. Затрагивает только файлы, сохранённые ReplayLite начиная с версии 0.5.0. Избранные и последний повтор не удаляются.	After each save, permanently deletes the oldest replays while their total size exceeds the limit. Only affects files saved by ReplayLite 0.5.0 or later. Favourites and the latest replay are kept.
+Лимит повторов · ГБ	Replay limit · GB
+Общий размер повторов, после которого удаляются самые старые.	Total replay size above which the oldest are deleted.
+Отдельные дорожки	Separate tracks
+Добавляет в клип отдельные дорожки компьютера и микрофона для монтажа. Первой остаётся общая. Немного увеличивает нагрузку на процессор и размер файла.	Adds separate system and microphone tracks to the clip for editing. The mixed track stays first. Slightly increases CPU use and file size.
+Отмечает важный момент во время записи. Метки видны на таймлайне повтора и сохраняются в файле как главы.	Marks an important moment while recording. Marks appear on the replay timeline and are saved in the file as chapters.
+Запись	Record
+Обновления	Updates
+Не удалось найти ключевой кадр.	Could not find a keyframe.
+Выберите фрагмент длиннее половины секунды.	Select a fragment longer than half a second.
+Недостаточно места для сохранения фрагмента.	Not enough space to save the fragment.
+Не удалось сохранить фрагмент.	Could not save the fragment.
+Избранное	Favourite
+Переименовать	Rename
+Переименовать повтор	Rename replay
+Новое имя	New name
+Сохранить	Save
+Отмена	Cancel
+Поиск по имени или игре	Search by name or game
+Все игры	All games
+Игра	Game
+Сначала новые	Newest first
+Сначала старые	Oldest first
+По размеру	By size
+По имени	By name
+Сортировка	Sort
+Только избранное	Favourites only
+Предыдущая страница	Previous page
+Следующая страница	Next page
+Ничего не найдено. Измените поиск или фильтр.	Nothing found. Change the search or filter.
+Начало	Start
+Метка\u0020	Mark\u0020
+Предыдущая метка	Previous mark
+Следующая метка	Next mark
+Обрезать	Trim
+Начало здесь	Start here
+Конец здесь	End here
+Сохранить фрагмент	Save fragment
+\u0020с	\u0020s
+Закрыть	Close
+Начало выровнено по ключевому кадру: видео не перекодируется.	The start snaps to a keyframe: the video is not re-encoded.
+Сохраняем фрагмент…	Saving fragment…

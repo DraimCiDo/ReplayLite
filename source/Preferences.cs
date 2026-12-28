@@ -12,7 +12,10 @@ namespace ReplayLite
     {
         public string Container = "mp4", FilenameTemplate = "Replay-{date}_{time}", Codec = "h264", RateControl = "cbr", Resolution = "native", Palette = "mint", Language = "ru";
         public bool CheckUpdatesOnStartup = true, CloseToTray = true, StartMinimized;
-        public int FeedbackVolume = 60, FeedbackTone;
+        public int FeedbackVolume = 60, FeedbackTone, StorageLimitGb = 50;
+        public bool AutoGame, SeparateTracks, LimitStorage;
+        public string GameExecutables = "";
+        public KeyBinding MarkHotkey = KeyBinding.DefaultMark;
         internal void LoadPreference(string key, string value)
         {
             bool flag; int number;
@@ -26,6 +29,13 @@ namespace ReplayLite
                 case "Resolution": if (new[] { "native", "1080", "720" }.Contains(value)) Resolution = value; break;
                 case "Palette": if (new[] { "mint", "ocean", "violet", "light" }.Contains(value)) Palette = value; break;
                 case "CheckUpdatesOnStartup": if (bool.TryParse(value, out flag)) CheckUpdatesOnStartup = flag; break;
+                case "AutoGame": if (bool.TryParse(value, out flag)) AutoGame = flag; break;
+                case "SeparateTracks": if (bool.TryParse(value, out flag)) SeparateTracks = flag; break;
+                case "LimitStorage": if (bool.TryParse(value, out flag)) LimitStorage = flag; break;
+                case "StorageLimitGb": if (int.TryParse(value, out number)) StorageLimitGb = Math.Max(1, Math.Min(2000, number)); break;
+                case "GameExecutables": if (GameCatalog.ValidExtra(value)) GameExecutables = value; break;
+                case "MarkModifiers": if (int.TryParse(value, out number)) MarkHotkey.Modifiers = (uint)number; break;
+                case "MarkKey": if (int.TryParse(value, out number)) MarkHotkey.Key = (System.Windows.Forms.Keys)number; break;
                 case "CloseToTray": if (bool.TryParse(value, out flag)) CloseToTray = flag; break;
                 case "StartMinimized": if (bool.TryParse(value, out flag)) StartMinimized = flag; break;
                 case "FeedbackVolume": if (int.TryParse(value, out number)) FeedbackVolume = Math.Max(0, Math.Min(100, number)); break;
@@ -35,29 +45,35 @@ namespace ReplayLite
         internal string[] PreferenceLines()
         {
             return new[] { "Container=" + Container, "FilenameTemplate=" + FilenameTemplate, "Codec=" + Codec, "RateControl=" + RateControl, "Resolution=" + Resolution, "Palette=" + Palette, "Language=" + Language,
-                "CheckUpdatesOnStartup=" + CheckUpdatesOnStartup, "CloseToTray=" + CloseToTray, "StartMinimized=" + StartMinimized, "FeedbackVolume=" + FeedbackVolume, "FeedbackTone=" + FeedbackTone };
+                "CheckUpdatesOnStartup=" + CheckUpdatesOnStartup, "CloseToTray=" + CloseToTray, "StartMinimized=" + StartMinimized, "FeedbackVolume=" + FeedbackVolume, "FeedbackTone=" + FeedbackTone,
+                "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key };
         }
         internal void ValidatePreferences()
         {
-            if (!ValidTemplate(FilenameTemplate)) throw new ArgumentException(L.T("Имя: используйте {date}, {time}, {monitor}; без расширения и символов \\ / : * ? \" < > |."));
+            if (!ValidTemplate(FilenameTemplate)) throw new ArgumentException(L.T("Имя: используйте {date}, {time}, {monitor}, {game}; без расширения и символов \\ / : * ? \" < > |."));
             if (!new[] { "mp4", "mkv" }.Contains(Container) || !new[] { "h264", "hevc", "av1" }.Contains(Codec) || !new[] { "cbr", "vbr" }.Contains(RateControl) || !new[] { "native", "1080", "720" }.Contains(Resolution)) throw new ArgumentException(L.T("Недопустимые параметры видео."));
         }
         internal static bool ValidTemplate(string text)
         {
             if (string.IsNullOrWhiteSpace(text) || text.Length > 100 || text.EndsWith(".") || text.EndsWith(" ")) return false;
-            string stripped = text.Replace("{date}", "2026-01-01").Replace("{time}", "12-30-00-000").Replace("{monitor}", "1").Replace("{YYYY-MM-DD_HH-MM-SS}", "2026-01-01_12-30-00");
-            if (stripped.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || stripped.IndexOfAny(new[] { '{', '}' }) >= 0) return false;
-            string stem = stripped.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
-            return !new[] { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" }.Contains(stem) && stripped != "." && stripped != "..";
+            string stripped = text.Replace("{date}", "2026-01-01").Replace("{time}", "12-30-00-000").Replace("{monitor}", "1").Replace("{game}", "Game").Replace("{YYYY-MM-DD_HH-MM-SS}", "2026-01-01_12-30-00");
+            return stripped.IndexOfAny(new[] { '{', '}' }) < 0 && ValidFileStem(stripped);
         }
-        internal string ClipStem(DateTime now)
+        internal static bool ValidFileStem(string text)
+        { return !string.IsNullOrWhiteSpace(text) && text.Length <= 160 && text == text.TrimEnd() && !text.EndsWith(".") && text.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && text.IndexOfAny(new[] { '\\', '/', ':', '*', '?', '"', '<', '>', '|' }) < 0 && !ReservedName(text); }
+        internal static bool ReservedName(string text)
         {
-            ValidatePreferences();
-            return FilenameTemplate.Replace("{date}", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", now.ToString("HH-mm-ss-fff", CultureInfo.InvariantCulture)).Replace("{monitor}", (Display + 1).ToString(CultureInfo.InvariantCulture)).Replace("{YYYY-MM-DD_HH-MM-SS}", now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
+            string stem = text.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
+            return new[] { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" }.Contains(stem);
         }
-        internal string ClipPath(DateTime now)
+        internal string ClipStem(DateTime now, string game = null)
         {
-            string stem = ClipStem(now), path = Path.Combine(Folder, stem + "." + Container);
+            ValidatePreferences(); game = GameCatalog.CleanName(game);
+            return FilenameTemplate.Replace("{game}", game.Length == 0 ? "Desktop" : game).Replace("{date}", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", now.ToString("HH-mm-ss-fff", CultureInfo.InvariantCulture)).Replace("{monitor}", (Display + 1).ToString(CultureInfo.InvariantCulture)).Replace("{YYYY-MM-DD_HH-MM-SS}", now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
+        }
+        internal string ClipPath(DateTime now, string game = null)
+        {
+            string stem = ClipStem(now, game), path = Path.Combine(Folder, stem + "." + Container);
             for (int i = 2; File.Exists(path); i++) path = Path.Combine(Folder, stem + "-" + i.ToString(CultureInfo.InvariantCulture) + "." + Container);
             return path;
         }

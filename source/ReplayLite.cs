@@ -71,6 +71,7 @@ namespace ReplayLite
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             if (!s.Hotkey.Valid) s.Hotkey = KeyBinding.Default;
+            if (!s.MarkHotkey.Valid) s.MarkHotkey = KeyBinding.DefaultMark;
             return s;
         }
         public void Save()
@@ -201,6 +202,9 @@ namespace ReplayLite
         readonly List<Segment> retainedSegments = new List<Segment>();
         readonly Func<List<string>, string, Action<string>, Process> captureLauncher;
         readonly Func<string, long> availableSpace;
+        readonly List<double> marks = new List<double>();
+        double savedEnd;
+        public volatile string Game = "";
         int nextSegmentNumber;
         double timestampOffset;
         volatile bool recovering;
@@ -350,9 +354,10 @@ namespace ReplayLite
                 var args = new List<string> { "-hide_banner", "-loglevel", "warning", "-y", "-filter_threads", "1", "-filter_complex_threads", "1", "-init_hw_device", "d3d11va=capture:" + Config.DisplayAdapter, "-filter_hw_device", "capture" };
                 foreach (var a in audio) args.AddRange(new[] { "-thread_queue_size", "32", "-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", a.InputPath });
                 string graph = CaptureSource(graphicsCapture) + Config.ScaleFilter + "[v]";
-                if (audio.Count == 2) graph += ";[0:a][1:a]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95:latency=1[a]";
+                bool tracks = audio.Count == 2 && Config.SeparateTracks;
+                if (audio.Count == 2) graph += (tracks ? ";[0:a]asplit=2[s0][s1];[1:a]asplit=2[m0][m1];[s0][m0]" : ";[0:a][1:a]") + "amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95:latency=1[a]";
                 args.AddRange(new[] { "-filter_complex", graph, "-map", "[v]", "-c:v", Config.Codec + "_nvenc", "-preset", "p1", "-tune", "ll", "-rc", Config.RateControl, "-b:v", Config.Mbps + "M", "-maxrate", Config.Mbps + "M", "-bufsize", (Config.Mbps * 2) + "M", "-g", (Config.Fps * 2).ToString(), "-force_key_frames", "expr:gte(t,n_forced*2)", "-bf", "0", "-rc-lookahead", "0", "-surfaces", "4", "-enc_time_base:v", "1:" + Config.Fps.ToString(CultureInfo.InvariantCulture), "-fps_mode", "vfr" });
-                if (audio.Count == 2) args.AddRange(new[] { "-map", "[a]" });
+                if (audio.Count == 2) args.AddRange(tracks ? new[] { "-map", "[a]", "-map", "[s1]", "-map", "[m1]" } : new[] { "-map", "[a]" });
                 else if (audio.Count == 1) args.AddRange(new[] { "-map", "0:a" });
                 if (audio.Count > 0) args.AddRange(new[] { "-c:a", "aac", "-b:a", "160k", "-threads:a", "1" });
                 args.AddRange(new[] { "-f", "segment", "-segment_format", Config.Codec == "av1" ? "matroska" : "mpegts", "-segment_time", "2", "-segment_start_number", nextSegmentNumber.ToString(CultureInfo.InvariantCulture), "-segment_list", "segments.csv", "-segment_list_type", "csv", "-segment_list_size", ((Config.Seconds / 2) + 4).ToString(), "-segment_list_flags", "+live", "-reset_timestamps", "1", "s%09d" + SegmentExtension });
@@ -456,11 +461,37 @@ namespace ReplayLite
             // Maintain retries these files; the open segment and newer footage are never deleted.
             try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+        internal static string[] ChapterLines(double[] times, double length)
+        {
+            var lines = new List<string> { ";FFMETADATA1" }; Func<double, string> ms = value => ((long)Math.Round(value * 1000)).ToString(CultureInfo.InvariantCulture);
+            for (int i = -1; i < times.Length; i++)
+                lines.AddRange(new[] { "[CHAPTER]", "TIMEBASE=1/1000", "START=" + (i < 0 ? "0" : ms(times[i])), "END=" + ms(i + 1 < times.Length ? times[i + 1] : length), "title=" + (i < 0 ? L.T("Начало") : L.T("Метка ") + (i + 1).ToString(CultureInfo.InvariantCulture)) });
+            return lines.ToArray();
+        }
+        string[] TrackTitles()
+        {
+            if (Config.Audio != "both" || !Config.SeparateTracks) return new string[0];
+            var titles = new[] { "Mix", "System", "Microphone" }; return Enumerable.Range(0, 3).SelectMany(i => new[] { "-metadata:s:a:" + i, "title=" + titles[i], "-metadata:s:a:" + i, "handler_name=" + titles[i] }).ToArray();
+        }
+        internal int MarkCount { get { lock (gate) { var segments = ReadSegments(); double begin = segments.Count == 0 ? savedEnd : segments[0].Start; return marks.Count(m => m >= begin); } } }
+        internal bool AddMark()
+        {
+            lock (gate)
+            {
+                if (!Running || recovering || NeedsRecovery || Failure != null) return false;
+                var segments = ReadSegments(); double end = segments.Count == 0 ? Math.Max(savedEnd, timestampOffset) : segments.Last().End, begin = segments.Count == 0 ? end : segments[0].Start;
+                marks.RemoveAll(m => m < begin); if (marks.Count >= 100) marks.RemoveAt(0);
+                string completed = segments.Count == 0 ? savedLastSegment : segments.Last().Name;
+                string open = Directory.GetFiles(session, "s*" + SegmentExtension).Select(Path.GetFileName).Where(name => completed == null || string.CompareOrdinal(name, completed) > 0).OrderBy(name => name, StringComparer.Ordinal).LastOrDefault();
+                double elapsed = open == null ? 0 : (DateTime.UtcNow - File.GetCreationTimeUtc(Path.Combine(session, open))).TotalSeconds;
+                marks.Add(end + Math.Max(0, Math.Min(4, elapsed))); return true;
+            }
+        }
         public async Task<string> SaveAsync()
         {
             if (!await saver.WaitAsync(0)) throw new InvalidOperationException(L.T("Предыдущий повтор ещё сохраняется."));
-            string snapshot = null, output = null, partial = null;
-            string exportedLast = null;
+            string snapshot = null, output = null, partial = null, game = Game;
+            string exportedLast = null; double exportedEnd = 0; bool chapters;
             try
             {
                 if (!Running) throw new InvalidOperationException(L.T("Сначала включи буфер."));
@@ -478,7 +509,7 @@ namespace ReplayLite
                     if (a.Count == 0) throw new InvalidOperationException(L.T("Буфер пока пуст."));
                     double end = a.Last().End;
                     var selected = a.Where(s => s.End > end - Config.Seconds + 0.05).ToArray();
-                    exportedLast = selected.Last().Name;
+                    exportedLast = selected.Last().Name; exportedEnd = end;
                     snapshot = Path.Combine(session, "save-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(snapshot);
                     var list = new List<string> { "ffconcat version 1.0" };
@@ -490,11 +521,13 @@ namespace ReplayLite
                         list.Add("duration " + (segment.End - segment.Start).ToString("0.000000", CultureInfo.InvariantCulture));
                     }
                     File.WriteAllLines(Path.Combine(snapshot, "list.ffconcat"), list, new UTF8Encoding(false));
+                    double begin = selected[0].Start; var times = marks.Where(m => m > begin + .05 && m < end).Select(m => m - begin).OrderBy(m => m).ToArray(); chapters = times.Length > 0;
+                    if (chapters) File.WriteAllLines(Path.Combine(snapshot, "chapters.txt"), ChapterLines(times, end - begin), new UTF8Encoding(false));
                 }
-                output = Config.ClipPath(DateTime.Now);
+                output = Config.ClipPath(DateTime.Now, game);
                 partial = output + ".partial." + Config.Container;
                 var log = new StringBuilder();
-                using (var remux = Launch(ffmpeg, new[] { "-hide_banner", "-loglevel", "warning", "-y", "-f", "concat", "-safe", "1", "-display_rotation:v:0", OutputRotation.ToString(CultureInfo.InvariantCulture), "-i", "list.ffconcat", "-map", "0", "-c", "copy", "-bsf:a", "aac_adtstoasc" }.Concat(Config.Container == "mp4" ? new[] { "-movflags", "+faststart" } : new string[0]).Concat(new[] { partial }).ToArray(), snapshot, line => { lock (log) { if (log.Length < 12000) log.AppendLine(line); } }))
+                using (var remux = Launch(ffmpeg, new[] { "-hide_banner", "-loglevel", "warning", "-y", "-f", "concat", "-safe", "1", "-display_rotation:v:0", OutputRotation.ToString(CultureInfo.InvariantCulture), "-i", "list.ffconcat" }.Concat(chapters ? new[] { "-i", "chapters.txt" } : new string[0]).Concat(new[] { "-map", "0", "-c", "copy", "-bsf:a", "aac_adtstoasc" }).Concat(chapters ? new[] { "-map_chapters", "1" } : new string[0]).Concat(TrackTitles()).Concat(Config.Container == "mp4" ? new[] { "-movflags", "+faststart" } : new string[0]).Concat(new[] { partial }).ToArray(), snapshot, line => { lock (log) { if (log.Length < 12000) log.AppendLine(line); } }))
                 {
                     await Task.Run(delegate { if (!remux.WaitForExit(60000)) { remux.Kill(); remux.WaitForExit(); throw new TimeoutException(L.T("Сохранение заняло больше минуты.")); } remux.WaitForExit(); });
                     if (remux.ExitCode != 0) throw new IOException(L.T("Не удалось сохранить повтор.\n") + log);
@@ -502,7 +535,7 @@ namespace ReplayLite
                 File.Move(partial, output);
                 lock (gate)
                 {
-                    savedLastSegment = exportedLast;
+                    savedLastSegment = exportedLast; savedEnd = exportedEnd; marks.RemoveAll(m => m < exportedEnd);
                     // Commit the boundary only after the MP4 has its final name. Keep anything captured during export.
                     try
                     {
@@ -570,7 +603,7 @@ namespace ReplayLite
             lock (gate)
             {
                 foreach (var segment in retainedSegments) TryDeleteConsumed(Path.Combine(session, segment.Name));
-                retainedSegments.Clear(); retainedVideoFormat = null; BufferResetOnRecovery = true;
+                retainedSegments.Clear(); marks.RemoveAll(m => m < timestampOffset); retainedVideoFormat = null; BufferResetOnRecovery = true;
             }
         }
         async Task<string> ProbeVideoFormatAsync(string path, CancellationToken token)
@@ -611,7 +644,7 @@ namespace ReplayLite
             await StopPipelineAsync();
             // Await snapshots before deleting this session. Other instances' sessions are never touched.
             await saver.WaitAsync();
-            try { lock (gate) { if (session != null && Directory.Exists(session)) Directory.Delete(session, true); session = null; retainedSegments.Clear(); } }
+            try { lock (gate) { if (session != null && Directory.Exists(session)) Directory.Delete(session, true); session = null; retainedSegments.Clear(); marks.Clear(); } }
             catch (IOException) { }
             finally { saver.Release(); }
         }
@@ -679,6 +712,13 @@ namespace ReplayLite
             if (args.Length == 2 && args[0] == "--capture-image-test") return CaptureRecoveryTests.ImageTest(args[1]).GetAwaiter().GetResult();
             if (args.Length == 2 && args[0] == "--capture-image-live-test") return SelfTest.ImageLiveTest(args[1]);
             if (args.Length == 2 && args[0] == "--job-test") { SelfTest.JobExitTest(args[1]); return 0; }
+            if (args.Length == 2 && args[0] == "--capture-screens")
+                using (var form = new MainForm(false, true))
+                {
+                    int exitCode = 1; Directory.CreateDirectory(args[1]);
+                    form.Shown += async delegate { try { await form.CaptureScreensAsync(args[1]); exitCode = 0; } catch (Exception error) { File.WriteAllText(Path.Combine(args[1], "error.txt"), error.ToString()); } finally { Application.ExitThread(); } };
+                    Application.Run(form); return exitCode;
+                }
             if (args.Length == 2 && args[0] == "--library-test")
             {
                 Directory.CreateDirectory(args[1]); string report = Path.Combine(args[1], "library-test.txt");

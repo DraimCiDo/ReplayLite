@@ -52,6 +52,18 @@ jobs:
         run: ./source/check-capture-recovery.ps1
       - name: Check black capture detection and visible export without GPU
         run: ./source/check-capture-image.ps1
+      - name: Capture interface images
+        if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
+        run: ./source/capture-screens.ps1
+      - name: Upload interface images
+        if: ${{ !cancelled() && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ReplayLite-screens
+          path: .deps-cache/screens/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Validate configured signing
         if: env.SIGNING_ENABLED == 'true'
         env:

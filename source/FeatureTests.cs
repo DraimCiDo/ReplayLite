@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace ReplayLite
+{
+    static class FeatureTests
+    {
+        static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+        static bool Throws<T>(Action action) where T : Exception { try { action(); return false; } catch (T) { return true; } }
+        static async Task<bool> ThrowsAsync<T>(Func<Task> action) where T : Exception { try { await action(); return false; } catch (T) { return true; } }
+        internal static void Games(StringBuilder report)
+        {
+            foreach (var pair in new[] {
+                new[] { @"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe", "Counter-Strike Global Offensive" },
+                new[] { @"C:\Program Files\Epic Games\Fortnite\FortniteGame\Binaries\Win64\Fortnite.exe", "Fortnite" },
+                new[] { @"C:\Riot Games\VALORANT\live\VALORANT.exe", "VALORANT" }, new[] { @"C:\XboxGames\Halo\Content\Halo.exe", "Halo" },
+                new[] { @"C:\Program Files (x86)\Steam\steam.exe", null }, new[] { @"C:\Program Files (x86)\Epic Games\Launcher\Portal\EpicGamesLauncher.exe", null },
+                new[] { @"C:\Riot Games\Riot Client\RiotClientServices.exe", null }, new[] { @"C:\Riot Games\League of Legends\LeagueClientUx.exe", null },
+                new[] { @"D:\steamapps\common\wallpaper_engine\wallpaper64.exe", null }, new[] { @"D:\steamapps\common\Some Game\UnityCrashHandler64.exe", null },
+                new[] { @"C:\Windows\explorer.exe", null }, new[] { @"D:\steamapps\common\loose.exe", null }, new string[] { null, null } })
+                Check(GameCatalog.Detect(pair[0], "") == pair[1], "Game detection failed: " + pair[0]);
+            Check(GameCatalog.Detect(@"E:\Games\Indie\MyGame.exe", "other.exe; mygame.exe") == "MyGame" && GameCatalog.Detect(@"E:\Games\Indie\MyGame.exe", "mygame") == "MyGame" && GameCatalog.Detect(@"E:\Games\NotMyGame.exe", "mygame.exe") == null, "Custom game list failed.");
+            Check(!GameCatalog.ValidExtra("a\nb") && GameCatalog.CleanName("CON") == "_CON" && GameCatalog.CleanName("A:{b}/c. ") == "Abc", "Unsafe game name accepted.");
+            var config = new Settings { FilenameTemplate = "{game}-{date}" }; var now = new DateTime(2026, 12, 28);
+            Check(config.ClipStem(now, "Half-Life: 2") == "Half-Life 2-2026-12-28" && config.ClipStem(now, "") == "Desktop-2026-12-28", "Game filename token failed.");
+            report.AppendLine("GAME_PATHS_LAUNCHERS_CUSTOM_LIST_AND_FILENAME: PASS");
+        }
+        internal static void Preferences(StringBuilder report, string file)
+        {
+            var saved = new Settings { AutoGame = true, SeparateTracks = true, LimitStorage = true, StorageLimitGb = 75, GameExecutables = "a.exe; b.exe", MarkHotkey = new KeyBinding(2, Keys.F7) }; saved.SaveToFile(file); var loaded = Settings.LoadFromFile(file);
+            Check(loaded.AutoGame && loaded.SeparateTracks && loaded.LimitStorage && loaded.StorageLimitGb == 75 && loaded.GameExecutables == "a.exe; b.exe" && loaded.MarkHotkey.Same(saved.MarkHotkey), "0.5 preferences failed round-trip.");
+            File.WriteAllText(file, "Seconds=120\nStorageLimitGb=-4\nMarkKey=0\n"); loaded = Settings.LoadFromFile(file);
+            Check(!loaded.AutoGame && !loaded.SeparateTracks && !loaded.LimitStorage && loaded.StorageLimitGb == 1 && loaded.GameExecutables == "" && loaded.MarkHotkey.Same(KeyBinding.DefaultMark), "0.4 settings do not migrate to safe defaults.");
+            report.AppendLine("NEW_PREFERENCES_ROUNDTRIP_AND_SAFE_MIGRATION: PASS");
+        }
+        static ClipEntry Entry(string path) { var info = new FileInfo(path); return new ClipEntry { Path = info.FullName, Name = info.Name, Length = info.Length, Modified = info.LastWriteTimeUtc }; }
+        internal static void Index(StringBuilder report, string root)
+        {
+            Directory.CreateDirectory(root); string file = Path.Combine(root, "data", "clips.tsv"); var index = new ClipIndex(file);
+            var paths = new[] { "a", "b", "c", "foreign", "changed" }.Select(name => Path.Combine(root, name + ".mp4")).ToArray(); foreach (string path in paths) File.WriteAllBytes(path, new byte[1000]);
+            index.Register(paths[4], ""); File.WriteAllBytes(paths[4], new byte[1001]); foreach (string path in paths.Take(3)) { index.Register(path, "Игра\t1"); Thread.Sleep(20); }
+            index.SetFavorite(Entry(paths[0]), true); var clips = paths.Select(Entry).ToList(); new ClipIndex(file).Apply(clips);
+            Check(clips[0].Favorite && !clips[1].Favorite && clips[1].Game == "Игра 1" && clips[3].Game == "" && clips[4].Game == "", "Clip index did not persist.");
+            Check(ClipLibrary.Filter(clips, "игра b", null, false, 0).Single() == clips[1] && ClipLibrary.Filter(clips, "", "Игра 1", true, 0).Single() == clips[0] && ClipLibrary.Filter(clips, "zzz", null, false, 0).Count == 0 && ClipLibrary.Filter(clips, "", null, false, 3)[0] == clips[0] && ClipLibrary.Filter(clips, "", null, false, 2)[0] == clips[4], "Library filter or sort failed.");
+            Check(index.Enforce(3000, paths[2]).Count == 0 && index.Enforce(2000, paths[2]).Single() == paths[1] && !File.Exists(paths[1]), "Storage limit did not remove the oldest owned replay.");
+            Check(index.Enforce(1, paths[2]).Count == 0 && new[] { 0, 2, 3, 4 }.All(i => File.Exists(paths[i])), "Storage limit removed a favourite, latest, foreign or changed file.");
+            Check(Throws<IOException>(() => index.Rename(Entry(paths[0]), "c")) && Throws<ArgumentException>(() => index.Rename(Entry(paths[0]), "../c")) && Throws<ArgumentException>(() => index.Rename(Entry(paths[0]), "NUL")) && File.Exists(paths[0]) && new FileInfo(paths[2]).Length == 1000, "Unsafe rename changed files.");
+            string renamed = index.Rename(Entry(paths[0]), "Новое имя"); var moved = Entry(renamed); new ClipIndex(file).Apply(new[] { moved }); Check(moved.Favorite && moved.Game == "Игра 1" && !File.Exists(paths[0]), "Rename lost clip data.");
+            File.WriteAllText(file, "garbage\n\t\t\t\t\t\nx\ty\tz\t1\t1\t\n"); new ClipIndex(file).Apply(new[] { moved }); Check(!moved.Favorite, "Damaged index was trusted.");
+            report.AppendLine("CLIP_INDEX_FILTER_SORT_FAVORITE_RENAME_AND_OWNED_ONLY_LIMIT: PASS");
+        }
+        internal static async Task Editing(StringBuilder report, string root)
+        {
+            Directory.CreateDirectory(root); string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(new[] { 1.5, 5.5 }, 8), new UTF8Encoding(false));
+            foreach (string extension in new[] { ".mp4", ".mkv" })
+            {
+                string source = Path.Combine(root, "Монтаж с пробелом" + extension);
+                await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-i", meta, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map_chapters", "2", "-t", "8", "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-g", "60", "-c:a", "aac", source }, 1024, CancellationToken.None, 20000);
+                var clip = Entry(source); string before = Hash(source); var preview = await ClipLibrary.Preview(clip, CancellationToken.None);
+                Check(preview.Marks.Count == 2 && Math.Abs(preview.Marks[0] - 1.5) < .05 && Math.Abs(preview.Marks[1] - 5.5) < .05, "Chapters are not readable marks: " + extension);
+                double key = await ClipTools.KeyframeBefore(clip, 5.3, CancellationToken.None); Check(Math.Abs(key - 4) < .1 && await ClipTools.KeyframeBefore(clip, 0, CancellationToken.None) == 0, "Wrong keyframe: " + key);
+                var peaks = await ClipTools.Waveform(clip, preview.Duration, 360, CancellationToken.None); Check(peaks.Length == 360 && peaks.Skip(10).Take(330).All(peak => peak > .05f), "Waveform is not real audio.");
+                string cut = await ClipTools.Cut(clip, key, 7, CancellationToken.None); var result = await ClipLibrary.Preview(Entry(cut), CancellationToken.None);
+                Check(Math.Abs(result.Duration - 3) < .2 && result.HasAudio && result.Marks.Any(mark => Math.Abs(mark - 1.5) < .1), "Fragment is wrong: " + extension + " " + result.Duration + " / " + string.Join(";", result.Marks));
+                await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-xerror", "-i", cut, "-map", "0:v:0", "-map", "0:a:1", "-f", "null", "-" }, 1024, CancellationToken.None, 20000);
+                string again = await ClipTools.Cut(clip, 0, 2, CancellationToken.None); Check(again != cut && File.Exists(cut), "Second fragment overwrote the first.");
+                using (var cancel = new CancellationTokenSource()) { cancel.Cancel(); Check(await ThrowsAsync<OperationCanceledException>(() => ClipTools.Cut(clip, 0, 3, cancel.Token)), "Fragment export ignores cancellation."); }
+                Check(await ThrowsAsync<ArgumentException>(() => ClipTools.Cut(clip, 1, 1.2, CancellationToken.None)) && Hash(source) == before, "Fragment export changed its source.");
+            }
+            string broken = Path.Combine(root, "broken.mp4"); File.WriteAllText(broken, "not a video"); Check(await ThrowsAsync<IOException>(() => ClipTools.Cut(Entry(broken), 0, 3, CancellationToken.None)), "Broken video was exported.");
+            Check(Directory.GetFiles(root, "*.partial.*").Length == 0 && Directory.GetFiles(root).Length == 8, "Fragment export left temporary files.");
+            report.AppendLine("LOSSLESS_CUT_MP4_MKV_KEYFRAME_CHAPTERS_WAVEFORM_CANCEL_ERROR_SOURCE_UNCHANGED: PASS");
+        }
+        static string Hash(string path) { using (var hash = System.Security.Cryptography.SHA256.Create()) using (var input = File.OpenRead(path)) return BitConverter.ToString(hash.ComputeHash(input)); }
+        internal static async Task Recording(StringBuilder report, string root)
+        {
+            Directory.CreateDirectory(root); string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "ffmpeg.exe");
+            Func<List<string>, string, Action<string>, System.Diagnostics.Process> launch = (args, session, log) =>
+            {
+                int inputs = args.IndexOf("-thread_queue_size"), filter = args.IndexOf("-filter_complex"), maps = args.IndexOf("[a]") - 1; string graph = args[filter + 1];
+                var actual = new List<string> { "-v", "error", "-y" }; actual.AddRange(args.GetRange(inputs, filter - inputs));
+                actual.AddRange(new[] { "-filter_complex", "testsrc2=size=64x64:rate=10,format=yuv420p,realtime[v]" + graph.Substring(graph.IndexOf("[v];", StringComparison.Ordinal) + 3), "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-g", "20", "-bf", "0" }); actual.AddRange(args.Skip(maps));
+                return Recorder.Launch(ffmpeg, actual, session, log);
+            };
+            var settings = new Settings { Seconds = 30, Audio = "both", SeparateTracks = true, Folder = root, BufferFolder = root, FilenameTemplate = "{game}-{date}_{time}" };
+            using (var recorder = new Recorder(settings, launch) { Game = "Тестовая игра" })
+            {
+                try
+                {
+                    Check(!recorder.AddMark(), "Stopped recorder accepted a mark."); await recorder.StartAsync();
+                    double buffered = recorder.BufferedSeconds; Check(recorder.AddMark(), "Mark was rejected."); await Task.Delay(1000); Check(recorder.AddMark() && recorder.MarkCount == 2, "Second mark was rejected.");
+                    string invalid = Path.Combine(root, "blocked"); File.WriteAllText(invalid, "sentinel"); settings.Folder = invalid; Check(await ThrowsAsync<IOException>(() => recorder.SaveAsync()), "Invalid output accepted."); settings.Folder = root;
+                    Check(recorder.MarkCount == 2, "Failed export lost marks."); string first = await recorder.SaveAsync(); Check(recorder.MarkCount == 0 && Path.GetFileName(first).StartsWith("Тестовая игра-", StringComparison.Ordinal), "Saved marks were retained or game name lost.");
+                    var preview = await ClipLibrary.Preview(Entry(first), CancellationToken.None);
+                    Check(preview.Marks.Count == 2 && preview.Marks[0] > buffered - .2 && preview.Marks[0] < buffered + 4.2 && Math.Abs(preview.Marks[1] - preview.Marks[0] - 1) < .7, "Marks have wrong times: " + string.Join(";", preview.Marks) + " from " + buffered);
+                    string tracks = Encoding.UTF8.GetString(await ClipProcess.Read("ffprobe.exe", new[] { "-v", "error", "-select_streams", "a", "-show_entries", "stream_tags=handler_name", "-of", "csv=p=0", first }, 4096, CancellationToken.None));
+                    Check(string.Join(",", tracks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) == "Mix,System,Microphone", "Separate tracks are missing: " + tracks);
+                    preview = await ClipLibrary.Preview(Entry(await recorder.SaveAsync()), CancellationToken.None); Check(preview.Marks.Count == 0 && preview.HasAudio, "Old marks leaked into the next clip.");
+                }
+                finally { report.Append(recorder.ErrorLog); }
+                await recorder.StopAsync(); Check(!recorder.AddMark(), "Mark accepted after stop.");
+            }
+            report.AppendLine("MARKS_TO_CHAPTERS_FAILED_SAVE_THREE_REAL_AUDIO_TRACKS_AND_GAME_NAME: PASS");
+        }
+    }
+    public sealed partial class MainForm
+    {
+        async Task VerifyFeaturesForTest(StringBuilder report)
+        {
+            string home = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".deps-cache", "features-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(home);
+            FeatureTests.Games(report); FeatureTests.Preferences(report, Path.Combine(home, "settings.txt")); FeatureTests.Index(report, Path.Combine(home, "clips"));
+            string file = Path.Combine(Settings.Home, "settings.txt"); bool existed = File.Exists(file); byte[] stored = existed ? File.ReadAllBytes(file) : null; var original = settings.MarkHotkey;
+            try
+            {
+                ShowSettings(true); SelectSettingsTab(4); markHotkey.BeginCapture(); if (!markHotkey.CaptureHookActive || markHotkey.Propose(settings.Hotkey) || !settings.MarkHotkey.Same(original)) throw new Exception("Mark shortcut accepted the save shortcut.");
+                CancelHotkeyCapture(); if (markHotkey.CaptureHookActive) throw new Exception("Mark shortcut left a keyboard hook."); markHotkey.BeginCapture();
+                if (!markHotkey.Propose(new KeyBinding(6, Keys.F7)) || !Settings.Load().MarkHotkey.Same(new KeyBinding(6, Keys.F7)) || !markStatus.Text.Contains("F7")) throw new Exception("Mark shortcut did not persist.");
+                if (TryChangeHotkey(settings.MarkHotkey)) throw new Exception("Save shortcut accepted the mark shortcut.");
+                SelectSettingsTab(0); gameList.Text = "bad|name.exe"; SaveGameList(); if (settings.GameExecutables != "") throw new Exception("Invalid game list was applied."); gameList.Text = "MyGame.exe"; SaveGameList(); if (settings.GameExecutables != "MyGame.exe") throw new Exception("Game list was not applied."); gameList.Text = ""; SaveGameList();
+                systemEnabled.Checked = microphoneEnabled.Checked = separateTracks.Checked = true; limitStorage.Checked = true; storageLimit.EditForTest(75); if (!settings.SeparateTracks || !settings.LimitStorage || settings.StorageLimitGb != 75 || !storageLimit.Enabled) throw new Exception("New switches did not apply.");
+                microphoneEnabled.Checked = false; if (separateTracks.Enabled) throw new Exception("Separate tracks offered for one source."); microphoneEnabled.Checked = true; separateTracks.Checked = limitStorage.Checked = false; if (storageLimit.Enabled) throw new Exception("Disabled storage limit stays editable."); storageLimit.EditForTest(50);
+            }
+            finally { CancelHotkeyCapture(); settings.MarkHotkey = original; RegisterMarkHotkey(); if (existed) File.WriteAllBytes(file, stored); else if (File.Exists(file)) File.Delete(file); }
+            using (var policy = new MainForm(true, true))
+            {
+                var handle = policy.Handle; var game = new GameInfo { Pid = 7, Name = "Game" }; if (policy.ShouldStartForGame(game)) throw new Exception("Automatic game recording is on by default.");
+                policy.settings.AutoGame = true; if (!policy.ShouldStartForGame(game)) throw new Exception("Game does not start recording."); policy.handledGame = 7; if (policy.ShouldStartForGame(game)) throw new Exception("Manual stop is overridden for the same game."); policy.handledGame = 0;
+                policy.recorder = new Recorder(new Settings()); if (policy.ShouldStartForGame(game)) throw new Exception("Game restarts a running recorder."); await policy.GameStarted(game); if (policy.recorder.Game != "Game" || policy.gameStarted) throw new Exception("Running recorder did not receive the game name.");
+                policy.GameExited(7); double wait = (policy.gameStopAt - DateTime.UtcNow).TotalSeconds; if (wait < 50 || wait > 61) throw new Exception("Game exit has no grace period."); await policy.GameStarted(game); if (policy.gameStopAt != DateTime.MaxValue) throw new Exception("Returning game does not cancel the stop.");
+                policy.GameExited(7); await policy.FinishGame(); if (policy.recorder == null || policy.currentGame != "") throw new Exception("Game exit stopped a manual recording.");
+                policy.gameStarted = true; await policy.FinishGame(); if (policy.recorder != null || policy.gameStarted) throw new Exception("Automatic recording survived the game.");
+            }
+            int exited = 0; using (var watcher = new GameWatcher(this, () => "", info => { }, pid => exited = pid))
+            using (var child = Recorder.Launch(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "ffmpeg.exe"), new[] { "-v", "error", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=5", "-t", "1", "-f", "null", "-" }, home, null))
+            { if (!watcher.HookActive || !watcher.Watch(child.Id) || watcher.WatchedPid != child.Id) throw new Exception("Game watcher is inactive."); int expected = child.Id; await Until(() => exited == expected, 6000, "Game exit was not reported."); if (watcher.WatchedPid != 0) throw new Exception("Finished game is still watched."); }
+            report.AppendLine("MARK_HOTKEY_COLLISIONS_GAME_AUTOSTART_MANUAL_PRIORITY_GRACE_AND_EXIT_EVENT: PASS"); ShowSettings(false);
+        }
+        async Task VerifyLibraryToolsForTest(ClipEntry entry, StringBuilder report)
+        {
+            int total = clips.Count; librarySearch.Text = "second"; await Until(() => clips.Count == 1, 3000, "Search did not filter clips."); await libraryLoading; if (clipCards.Count != 1) throw new Exception("Search did not refresh cards.");
+            librarySearch.Text = "нет такого"; await Until(() => clips.Count == 0, 3000, "Empty search failed."); await libraryLoading; if (clipCards.Count != 0 || libraryNext.Enabled) throw new Exception("Empty search keeps cards."); librarySearch.Text = ""; await Until(() => clips.Count == total, 3000, "Search did not reset."); await libraryLoading;
+            var item = clips.Find(clip => clip.Name == "Second.MP4"); RenameClip(item, "Переименован"); await libraryLoading; item = clips.Find(clip => clip.Name == "Переименован.MP4"); if (item == null || File.Exists(Path.Combine(settings.Folder, "Second.MP4"))) throw new Exception("Rename failed.");
+            clipIndex.SetFavorite(item, true); libraryFavorites.PerformClick(); await libraryLoading; if (clips.Count != 1 || clipCards.Count != 1) throw new Exception("Favourites filter failed."); libraryFavorites.PerformClick(); await libraryLoading; if (clips.Count != total) throw new Exception("Favourites filter did not reset.");
+            report.AppendLine("LIBRARY_UI_SEARCH_EMPTY_RENAME_AND_FAVORITES: PASS");
+        }
+        async Task VerifyEditorForTest(StringBuilder report)
+        {
+            await player.SetEditing(true); if (!player.Editing || !player.HasWaveform || player.IsPlaying) throw new Exception("Editor did not load the waveform."); VerifyControlBoundsForTest(player);
+            await player.SelectRange(1, 2.5); if (player.SelectionStart != 0 || Math.Abs(player.SelectionEnd - 2.5) > .01) throw new Exception("Selection was not aligned to a keyframe.");
+            string cut = await player.SaveCut(); if (cut == null || !File.Exists(cut) || ClipProcess.Active != 0) throw new Exception("Editor did not save the fragment."); await player.SetEditing(false); if (player.Editing) throw new Exception("Editor did not close.");
+            await Until(() => { string index = Path.Combine(Path.GetDirectoryName(settings.Folder), "index", "clips.tsv"); return File.Exists(index) && File.ReadAllText(index).Contains(cut); }, 3000, "Fragment was not added to the index.");
+            report.AppendLine("EDITOR_WAVEFORM_KEYFRAME_SELECTION_SAVE_AND_INDEX: PASS");
+        }
+        void SaveScreen(string path) { Application.DoEvents(); Refresh(); using (var image = new Bitmap(Width, Height)) { DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(path); } }
+        internal async Task CaptureScreensAsync(string root)
+        {
+            testing = true; timer.Stop(); string videos = Path.Combine(root, "Videos"), original = settings.Folder; Directory.CreateDirectory(videos); clipIndex = new ClipIndex(Path.Combine(root, "clips.tsv"));
+            try
+            {
+                var sources = new[] { "mandelbrot=s=640x360:r=30", "gradients=s=640x360:r=30:c0=0x123a5a:c1=0x5bd4b0:x0=0:y0=0:x1=640:y1=360", "testsrc2=s=640x360:r=30", "gradients=s=640x360:r=30:c0=0x3b1f5e:c1=0xe38b6d:x0=0:y0=360:x1=640:y1=0", "life=s=160x90:r=30:mold=10:life_color=0x5bd4b0:death_color=0x14202b,scale=640:360:flags=neighbor", "gradients=s=640x360:r=30:c0=0x0d2b45:c1=0x8d697a:x0=640:y0=0:x1=0:y1=360" };
+                var names = new[] { "Аркада", "Гонки", "Аркада", "Стратегия", "Гонки", "Стратегия" }; string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(new[] { 3.0, 7.5 }, 12), new UTF8Encoding(false));
+                for (int i = 0; i < sources.Length; i++)
+                {
+                    string path = Path.Combine(videos, names[i] + "-2026-12-28_18-0" + i + ".mp4");
+                    await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-f", "lavfi", "-i", sources[i], "-f", "lavfi", "-i", "aevalsrc='0.7*sin(700*t)*abs(sin(1.7*t)*sin(0.6*t))':s=48000", "-i", meta, "-map_chapters", "2", "-t", "12", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", path }, 1024, CancellationToken.None, 60000);
+                    clipIndex.Register(path, names[i]);
+                }
+                foreach (string language in new[] { "ru", "en" })
+                {
+                    L.SetLanguage(language); ShowSettings(false); await WaitForAnimationsAsync(); SaveScreen(Path.Combine(root, language + "-main.png"));
+                    ShowSettings(true); for (int tab = 0; tab < 6; tab++) { SelectSettingsTab(tab); await WaitForAnimationsAsync(); SaveScreen(Path.Combine(root, language + "-settings-" + tab + ".png")); }
+                    settings.Folder = folder.Text = videos; ShowLibrary(); await libraryLoading; clipIndex.SetFavorite(clips[1], true); clipCards[1].RefreshStar(); SaveScreen(Path.Combine(root, language + "-library.png"));
+                    await OpenClip(clips[clips.Count - 1]); player.SetVolume(0); await Until(() => player.Frames >= 20 && player.HasRenderedFrame, 15000, "Preview did not play."); SaveScreen(Path.Combine(root, language + "-player.png"));
+                    player.Pause(); await player.Completion; await player.SetEditing(true); await player.SelectRange(2, 8.5); SaveScreen(Path.Combine(root, language + "-editor.png")); ClosePlayer(); await libraryLoading; settings.Folder = folder.Text = original;
+                }
+                foreach (string palette in new[] { "ocean", "violet", "light" }) { L.SetLanguage("ru"); ApplyPalette(palette); ShowSettings(false); SaveScreen(Path.Combine(root, palette + "-main.png")); settings.Folder = videos; ShowLibrary(); await libraryLoading; SaveScreen(Path.Combine(root, palette + "-library.png")); settings.Folder = original; }
+            }
+            finally { CloseLibrary(); settings.Folder = original; }
+        }
+    }
+}

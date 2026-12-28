@@ -29,7 +29,7 @@ namespace ReplayLite
             fps.Items.AddRange(new object[] { L.T("30 кадров/с · экономнее"), L.T("60 кадров/с · плавнее") }); fps.SelectedIndex = settings.Fps == 60 ? 1 : 0;
             rate.Minimum = 2; rate.Maximum = 30; rate.Value = settings.Mbps; folder.Text = settings.Folder;
             foreach (var input in new Control[] { duration, fps, sound, display, rate, hotkey, startup }) { input.BackColor = Theme.Card; input.ForeColor = Theme.Text; }
-            badge.BackColor = Theme.Background; progress.BackColor = Theme.Card;
+            badge.BackColor = Theme.Card; progress.BackColor = Theme.Card;
             hotkey.Binding = settings.Hotkey; hotkeyInfo.Font = startupInfo.Font = new Font("Segoe UI", 8); hotkeyInfo.ForeColor = startupInfo.ForeColor = Theme.Muted; hotkeyInfo.BackColor = startupInfo.BackColor = Theme.Card;
             hotkey.CaptureStarted += delegate { if (hotkeyRegistered) Native.UnregisterHotKey(Handle, 1); hotkeyRegistered = false; hotkeyInfo.Text = L.T("Нажмите сочетание и отпустите клавиши.\nДля отмены щёлкните вне поля."); };
             hotkey.CaptureCancelled += delegate { if (!released) RegisterConfiguredHotkey(); };
@@ -43,6 +43,7 @@ namespace ReplayLite
                 try { StartupRegistration.SetEnabled(Application.ExecutablePath, startup.Checked); startupInfo.Text = ""; }
                 catch (Exception error) { startupChanging = true; startup.Checked = !startup.Checked; startupChanging = false; startupInfo.Text = L.T("Не удалось изменить автозапуск"); Tip(startupInfo, error.Message); }
             };
+            InitializeMarkHotkey();
             foreach (var select in new[] { duration, fps, sound, display }) select.SelectedIndexChanged += CaptureOptionsChanged;
             rate.ValueChanged += CaptureOptionsChanged;
             Tip(settingsGear, L.T("Настройки")); Tip(settingsBack, L.T("Вернуться на главную")); Tip(update, L.T("Проверить обновления"));
@@ -50,13 +51,13 @@ namespace ReplayLite
         void BuildAdvancedSettings()
         {
             advancedSync = true;
-            advancedOptions = Card(settingsPage, 20, 0, 720, 325);
-            advancedScroll = new SettingsScrollPanel { ContentHeight = 254 }; advancedScroll.SetBounds(16, 14, 688, 256); advancedOptions.Controls.Add(advancedScroll);
+            advancedOptions = Card(settingsPage, 20, 0, 720, 492);
+            advancedScroll = new SettingsScrollPanel { ContentHeight = 416 }; advancedScroll.SetBounds(16, 16, 688, 416); advancedOptions.Controls.Add(advancedScroll);
             advancedGroups = new Panel[6];
             for (int i = 0; i < 6; i++)
             {
-                advancedGroups[i] = new Panel { BackColor = Theme.Card }; advancedGroups[i].SetBounds(0, 0, 658, i == 0 ? 254 : 242); advancedScroll.Content.Controls.Add(advancedGroups[i]);
-                int tab = i; var button = new ActionButton(); StyleButton(button, "", this, 456 + 48 * i, 87, 44, 36, false);
+                advancedGroups[i] = new Panel { BackColor = Theme.Card }; advancedGroups[i].SetBounds(0, 0, 658, 416); advancedScroll.Content.Controls.Add(advancedGroups[i]);
+                int tab = i; var button = new ActionButton(); StyleButton(button, "", this, 656 + 48 * i, 20, 44, 36, false);
                 button.Glyph = (NavigationGlyph)((int)NavigationGlyph.Monitor + i); button.AccessibleName = settingsTitles[i]; Tip(button, settingsTitles[i]); button.Click += delegate { SelectSettingsTab(tab); }; settingsTabs.Add(button);
             }
             var capture = advancedGroups[0];
@@ -72,16 +73,25 @@ namespace ReplayLite
             AdvancedField(capture, L.T("Резерв диска · МБ"), freeSpace, 0, 196, L.T("Сколько места оставить свободным на диске буфера. Аварийный запас 128 МБ действует всегда."));
             AdvancedToggle(capture, stopLowSpace, L.T("Контролировать резерв"), 344, 216, L.T("Останавливает запись, когда на диске остаётся меньше места, чем указано в резерве."));
 
+            gameList = new TextField { Text = settings.GameExecutables, MaxLength = 2000, BackColor = Theme.Card, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10) };
+            HelpLabel(capture, L.T("Дополнительные игры"), 0, 266, L.T("Игры из Steam, Epic, Riot, GOG, Xbox, EA, Ubisoft и Rockstar распознаются по папке установки. Для остальных добавьте EXE; несколько имён разделяются точкой с запятой.")); AddInput(capture, gameList, 0, 286, 536, L.T("Дополнительные игры")); gameList.Height = 34;
+            var addGame = new ActionButton(); StyleButton(addGame, L.T("Добавить"), capture, 548, 286, 110, 34, false); addGame.Click += delegate { PickGame(); };
+            gameList.Leave += delegate { SaveGameList(); }; gameList.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { SaveGameList(); e.SuppressKeyPress = true; } };
+
             var output = advancedGroups[1]; outputFolder = new PathDisplay();
             HelpLabel(output, L.T("Папка клипов"), 0, 0, L.T("Сюда сохраняются готовые клипы по кнопке или горячей клавише. Временный буфер хранится отдельно.")); outputFolder.SetBounds(0, 20, 536, 34); output.Controls.Add(outputFolder);
             StyleButton(browse, L.T("Выбрать"), output, 548, 20, 110, 34, false); folder.TextChanged += delegate { outputFolder.Text = folder.Text; Tip(outputFolder, folder.Text); }; outputFolder.Text = folder.Text; Tip(outputFolder, folder.Text);
             containerChoice = Choice(new[] { "MP4", "MKV" }, settings.Container == "mkv" ? 1 : 0); AdvancedField(output, L.T("Формат файла"), containerChoice, 0, 70, L.T("MP4 открывается в большинстве плееров и сервисов. MKV — альтернативный контейнер. Формат не меняет качество видео."));
-            var presets = Choice(new[] { L.T("Дата и время"), L.T("Монитор, дата и время"), L.T("Своё имя") }, 2); AdvancedField(output, L.T("Шаблон"), presets, 344, 70, L.T("Выберите готовый вариант имени или задайте свой в поле ниже."));
+            var presets = Choice(new[] { L.T("Дата и время"), L.T("Монитор, дата и время"), L.T("Игра, дата и время"), L.T("Своё имя") }, 3); AdvancedField(output, L.T("Шаблон"), presets, 344, 70, L.T("Выберите готовый вариант имени или задайте свой в поле ниже."));
             filenameTemplate = new TextField { Text = settings.FilenameTemplate, BackColor = Theme.Card, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10), MaxLength = 100 };
-            HelpLabel(output, L.T("Имя клипа"), 0, 136, L.T("Вставьте {date} для даты, {time} для времени, {monitor} для номера экрана. Также доступен {YYYY-MM-DD_HH-MM-SS}. Расширение добавится само; одинаковые имена получат номер.")); AddInput(output, filenameTemplate, 0, 158, 658, L.T("Шаблон имени клипа")); filenameTemplate.Height = 34;
+            HelpLabel(output, L.T("Имя клипа"), 0, 136, L.T("Вставьте {date} для даты, {time} для времени, {monitor} для номера экрана, {game} для названия игры. Также доступен {YYYY-MM-DD_HH-MM-SS}. Расширение добавится само; одинаковые имена получат номер.")); AddInput(output, filenameTemplate, 0, 158, 658, L.T("Шаблон имени клипа")); filenameTemplate.Height = 34;
             filenamePreview = LabelAt(output, "", 0, 198, 658, 28, 9, false, Theme.Muted);
-            presets.SelectedIndexChanged += delegate { if (presets.SelectedIndex < 2) { filenameTemplate.Text = presets.SelectedIndex == 0 ? "Replay-{date}_{time}" : "Replay-{monitor}-{date}_{time}"; SaveTemplate(); } };
+            presets.SelectedIndexChanged += delegate { if (presets.SelectedIndex < 3) { filenameTemplate.Text = new[] { "Replay-{date}_{time}", "Replay-{monitor}-{date}_{time}", "{game}-{date}_{time}" }[presets.SelectedIndex]; SaveTemplate(); } };
             filenameTemplate.TextChanged += delegate { PreviewFilename(); }; filenameTemplate.Leave += delegate { SaveTemplate(); }; filenameTemplate.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { SaveTemplate(); e.SuppressKeyPress = true; } };
+
+            limitStorage = new ToggleSwitch(); storageLimit = new RangeBox { Minimum = 1, Maximum = 2000 };
+            AdvancedToggle(output, limitStorage, L.T("Ограничить место"), 0, 256, L.T("После сохранения безвозвратно удаляет самые старые повторы, пока их общий размер больше лимита. Затрагивает только файлы, сохранённые ReplayLite начиная с версии 0.5.0. Избранные и последний повтор не удаляются."));
+            AdvancedField(output, L.T("Лимит повторов · ГБ"), storageLimit, 344, 236, L.T("Общий размер повторов, после которого удаляются самые старые."));
 
             var video = advancedGroups[2];
             AdvancedField(video, L.T("Частота кадров"), fps, 0, 0, L.T("30 кадров/с снижает нагрузку. 60 кадров/с делает движение плавнее, но требует больше ресурсов."));
@@ -98,8 +108,11 @@ namespace ReplayLite
             AdvancedField(audio, L.T("Громкость компьютера · %"), systemVolume, 0, 52, L.T("Меняет громкость звука компьютера только в клипе. На громкость Windows не влияет.")); AdvancedField(audio, L.T("Громкость микрофона · %"), microphoneVolume, 344, 52, L.T("Меняет громкость голоса только в клипе. При 0% голос не слышен."));
             AdvancedField(audio, L.T("Устройство микрофона"), microphoneDevice, 344, 122, L.T("Выберите микрофон для записи голоса. Если он отключится, видео продолжится без него до подключения."));
 
+            separateTracks = new ToggleSwitch(); AdvancedToggle(audio, separateTracks, L.T("Отдельные дорожки"), 0, 142, L.T("Добавляет в клип отдельные дорожки компьютера и микрофона для монтажа. Первой остаётся общая. Немного увеличивает нагрузку на процессор и размер файла."));
+
             var feedback = advancedGroups[4]; AdvancedField(feedback, L.T("Сохранить повтор"), hotkey, 0, 0, L.T("Нажмите поле и введите клавишу или сочетание. Оно сохранит клип даже во время игры. Занятое сочетание не заменит прежнее."));
             hotkeyInfo.SetBounds(0, 60, 318, 48); feedback.Controls.Add(hotkeyInfo);
+            AdvancedField(feedback, L.T("Поставить метку"), markHotkey, 0, 236, L.T("Отмечает важный момент во время записи. Метки видны на таймлайне повтора и сохраняются в файле как главы.")); markInfo.SetBounds(0, 296, 318, 48); feedback.Controls.Add(markInfo);
             toneChoice = Choice(new[] { L.T("Короткий сигнал"), L.T("Две ноты"), L.T("Мягкий сигнал") }, settings.FeedbackTone); AdvancedField(feedback, L.T("Звук сохранения"), toneChoice, 344, 0, L.T("Выберите сигнал, который прозвучит после сохранения готового клипа. Его можно проверить кнопкой ниже."));
             feedbackVolume = new RangeBox(); AdvancedField(feedback, L.T("Громкость сигнала · %"), feedbackVolume, 344, 68, L.T("Меняет громкость сигнала сохранения. При 0% сигнала не слышно; громкость Windows не меняется."));
             saveNotice = new ToggleSwitch(); saveSound = new ToggleSwitch(); AdvancedToggle(feedback, saveNotice, L.T("Уведомление о сохранении"), 0, 128, L.T("Показывает уведомление Windows, когда клип успешно сохранён.")); AdvancedToggle(feedback, saveSound, L.T("Звук после сохранения"), 344, 128, L.T("Воспроизводит выбранный сигнал, когда клип успешно сохранён."));
@@ -113,17 +126,18 @@ namespace ReplayLite
             languageChoice = Choice(new[] { L.T("Русский"), "English" }, settings.Language == "en" ? 1 : 0); AdvancedField(system, L.T("Язык приложения"), languageChoice, 344, 96, L.T("Меняет язык меню, подсказок и уведомлений. Текущая запись продолжится без перезапуска."));
             startupInfo.SetBounds(0, 166, 658, 46); system.Controls.Add(startupInfo);
 
-            advancedNote = settingsNote; advancedNote.BackColor = Theme.Card; advancedNote.ForeColor = Theme.Muted; advancedNote.Font = new Font("Segoe UI", 8); advancedNote.SetBounds(16, 282, 510, 28); advancedOptions.Controls.Add(advancedNote);
-            advancedReset = new ActionButton(); StyleButton(advancedReset, L.T("Сброс"), advancedOptions, 572, 280, 132, 32, false); advancedReset.Font = new Font("Segoe UI", 9); advancedReset.Click += delegate { ResetAdvancedSettings(); };
+            advancedNote = settingsNote; advancedNote.BackColor = Theme.Card; advancedNote.ForeColor = Theme.Muted; advancedNote.Font = new Font("Segoe UI", 8); advancedNote.SetBounds(16, 448, 510, 28); advancedOptions.Controls.Add(advancedNote);
+            advancedReset = new ActionButton(); StyleButton(advancedReset, L.T("Сброс"), advancedOptions, 572, 446, 132, 32, false); advancedReset.Font = new Font("Segoe UI", 9); advancedReset.Click += delegate { ResetAdvancedSettings(); };
             Tip(advancedReset, L.T("Сбросить запись, звук, отклик, поведение окна и тему. Монитор, папка клипов, горячая клавиша и регистрация автозапуска сохраняются."));
-            systemVolume.Value = settings.SystemVolume; microphoneVolume.Value = settings.MicrophoneVolume; freeSpace.Value = settings.FreeSpaceMb; feedbackVolume.Value = settings.FeedbackVolume;
+            systemVolume.Value = settings.SystemVolume; microphoneVolume.Value = settings.MicrophoneVolume; freeSpace.Value = settings.FreeSpaceMb; storageLimit.Value = settings.StorageLimitGb; limitStorage.Checked = settings.LimitStorage; separateTracks.Checked = settings.SeparateTracks; feedbackVolume.Value = settings.FeedbackVolume;
             cursorCapture.Checked = settings.CaptureCursor; stopLowSpace.Checked = settings.StopWhenLowSpace; saveNotice.Checked = settings.SaveNotification; saveSound.Checked = settings.SaveSound;
             systemEnabled.Checked = settings.Audio == "both" || settings.Audio == "system"; microphoneEnabled.Checked = settings.Audio == "both" || settings.Audio == "microphone";
             checkUpdates.Checked = settings.CheckUpdatesOnStartup; closeTray.Checked = settings.CloseToTray; minimized.Checked = settings.StartMinimized;
             RefreshAudioChoices(); RefreshBufferFolder(); PreviewFilename(); UpdateScalingWarning();
             foreach (var select in new[] { microphoneDevice, containerChoice, codecChoice, resolutionChoice, controlChoice, themeChoice, toneChoice, languageChoice }) select.SelectedIndexChanged += AdvancedChanged;
-            foreach (var range in new[] { systemVolume, microphoneVolume, freeSpace, feedbackVolume }) range.ValueCommitted += AdvancedChanged;
-            foreach (var toggle in new[] { cursorCapture, stopLowSpace, saveNotice, saveSound, systemEnabled, microphoneEnabled, checkUpdates, closeTray, minimized }) toggle.CheckedChanged += AdvancedChanged;
+            foreach (var range in new[] { systemVolume, microphoneVolume, freeSpace, feedbackVolume, storageLimit }) range.ValueCommitted += AdvancedChanged;
+            foreach (var toggle in new[] { cursorCapture, stopLowSpace, saveNotice, saveSound, systemEnabled, microphoneEnabled, checkUpdates, closeTray, minimized, separateTracks }) toggle.CheckedChanged += AdvancedChanged;
+            limitStorage.CheckedChanged += LimitStorageChanged;
             advancedScroll.AttachWheelHandlers(); advancedSync = false; SelectSettingsTab(0); AdvancedInputs(recorder == null && !busy);
         }
         SelectBox Choice(string[] items, int index) { var choice = new SelectBox(); choice.Items.AddRange(items); choice.SelectedIndex = Math.Max(0, index); return choice; }
@@ -150,15 +164,15 @@ namespace ReplayLite
         { select.ClosePopup(); select.Items.Clear(); foreach (var choice in AudioChoice.Enumerate(system, id)) select.Items.Add(choice); select.SelectedIndex = select.Items.FindIndex(item => ((AudioChoice)item).Id == id); if (select.SelectedIndex < 0) select.SelectedIndex = 0; }
         void SelectSettingsTab(int tab)
         {
-            hotkey.CancelCapture(); CloseSettingsPopups(); settingsTab = Math.Max(0, Math.Min(5, tab));
+            CancelHotkeyCapture(); CloseSettingsPopups(); settingsTab = Math.Max(0, Math.Min(5, tab));
             for (int i = 0; i < 6; i++) { advancedGroups[i].Visible = i == settingsTab; settingsTabs[i].Fill = i == settingsTab ? Theme.Input : Theme.Background; settingsTabs[i].ForeColor = i == settingsTab ? Theme.Accent : Theme.Muted; settingsTabs[i].Invalidate(); }
-            advancedScroll.ContentHeight = settingsTab == 0 ? 254 : 242; advancedScroll.ScrollTo(0);
-            if (settingsTab == 3) RefreshAudioChoices(); pageHeading.Text = L.T(settingsTitles[settingsTab]);
+            advancedScroll.ContentHeight = 416; advancedScroll.ScrollTo(0);
+            if (settingsTab == 3) RefreshAudioChoices(); if (settingsOpen) UpdateNavigation();
         }
         void ShowAdvanced(bool show) { if (advancedOptions == null) BuildAdvancedSettings(); advancedOptions.Visible = true; SelectSettingsTab(show ? 3 : settingsTab); UpdateNavigation(); }
         void CloseSettingsPopups()
         {
-            foreach (var select in new[] { duration, fps, sound, display, microphoneDevice, containerChoice, codecChoice, resolutionChoice, controlChoice, themeChoice, toneChoice, languageChoice }) if (select != null) select.ClosePopup();
+            foreach (var select in new[] { duration, fps, sound, display, microphoneDevice, containerChoice, codecChoice, resolutionChoice, controlChoice, themeChoice, toneChoice, languageChoice, libraryGame, librarySort }) if (select != null) select.ClosePopup();
         }
         void ScrollAdvancedGroup(int index) { SelectSettingsTab(index); }
         internal void PreviewAdvancedForDocs(int group) { testing = true; advancedPreviewGroup = Math.Max(0, Math.Min(5, group)); ShowSettings(true); SelectSettingsTab(advancedPreviewGroup); }
@@ -169,6 +183,7 @@ namespace ReplayLite
             for (int i = 0; i < 4; i++) advancedGroups[i].Enabled = enabled;
             advancedReset.Enabled = enabled; freeSpace.Enabled = enabled && stopLowSpace.Checked;
             systemVolume.Enabled = enabled && systemEnabled.Checked; microphoneDevice.Enabled = microphoneVolume.Enabled = enabled && microphoneEnabled.Checked;
+            storageLimit.Enabled = enabled && limitStorage.Checked; separateTracks.Enabled = enabled && systemEnabled.Checked && microphoneEnabled.Checked;
             advancedNote.Text = enabled ? "" : L.T("Для изменения записи остановите буфер"); advancedNote.ForeColor = Theme.Muted;
         }
         void AdvancedChanged(object sender, EventArgs e)
@@ -179,7 +194,7 @@ namespace ReplayLite
             if (capture)
             {
                 settings.SystemDevice = ""; settings.MicrophoneDevice = ((AudioChoice)microphoneDevice.Items[microphoneDevice.SelectedIndex]).Id;
-                settings.SystemVolume = systemVolume.Value; settings.MicrophoneVolume = microphoneVolume.Value; settings.FreeSpaceMb = freeSpace.Value; settings.StopWhenLowSpace = stopLowSpace.Checked; settings.CaptureCursor = cursorCapture.Checked;
+                settings.SystemVolume = systemVolume.Value; settings.MicrophoneVolume = microphoneVolume.Value; settings.FreeSpaceMb = freeSpace.Value; settings.StopWhenLowSpace = stopLowSpace.Checked; settings.CaptureCursor = cursorCapture.Checked; settings.SeparateTracks = separateTracks.Checked; settings.LimitStorage = limitStorage.Checked; settings.StorageLimitGb = storageLimit.Value;
                 settings.Container = containerChoice.SelectedIndex == 1 ? "mkv" : "mp4"; settings.Codec = new[] { "h264", "hevc", "av1" }[codecChoice.SelectedIndex]; settings.Resolution = new[] { "native", "1080", "720" }[resolutionChoice.SelectedIndex]; settings.RateControl = controlChoice.SelectedIndex == 1 ? "vbr" : "cbr";
                 advancedSync = true;
                 try { sound.SelectedIndex = systemEnabled.Checked ? (microphoneEnabled.Checked ? 0 : 1) : (microphoneEnabled.Checked ? 3 : 2); }
@@ -205,7 +220,7 @@ namespace ReplayLite
                 microphoneDevice.SelectedIndex = 0; systemVolume.Value = microphoneVolume.Value = 100; cursorCapture.Checked = stopLowSpace.Checked = true;
                 settings.BufferFolder = ""; RefreshBufferFolder(); freeSpace.Value = 128; containerChoice.SelectedIndex = codecChoice.SelectedIndex = resolutionChoice.SelectedIndex = controlChoice.SelectedIndex = themeChoice.SelectedIndex = toneChoice.SelectedIndex = 0;
                 settings.FilenameTemplate = "Replay-{date}_{time}"; filenameTemplate.Text = settings.FilenameTemplate; feedbackVolume.Value = 60;
-                saveNotice.Checked = checkUpdates.Checked = closeTray.Checked = true; saveSound.Checked = minimized.Checked = false;
+                saveNotice.Checked = checkUpdates.Checked = closeTray.Checked = true; saveSound.Checked = minimized.Checked = separateTracks.Checked = limitStorage.Checked = false; storageLimit.Value = 50;
             }
             finally { advancedSync = false; }
             AdvancedChanged(advancedReset, EventArgs.Empty);
@@ -217,7 +232,7 @@ namespace ReplayLite
             Recolor(this, before, after); RebuildBranding(); WindowTheme.Apply(this);
             save.Fill = Theme.Accent; save.ForeColor = Theme.AccentText;
             badge.Set(badge.Text, trayState == TrayState.Recording ? Theme.Accent : trayState == TrayState.Saving ? Theme.Blue : trayState == TrayState.Error ? Theme.Red : Theme.Muted); badge.FinishAnimation();
-            SyncActions(); if (advancedOptions != null && !libraryOpen) SelectSettingsTab(settingsTab); Invalidate(true);
+            SyncActions(); if (advancedOptions != null) SelectSettingsTab(settingsTab); UpdateNavigation(); foreach (var card in clipCards) card.RefreshStar(); Invalidate(true);
         }
         static Color MapColor(Color value, Color[] before, Color[] after) { for (int i = 0; i < before.Length; i++) if (value.ToArgb() == before[i].ToArgb()) return after[i]; return value; }
         static void Recolor(Control root, Color[] before, Color[] after)
@@ -232,18 +247,18 @@ namespace ReplayLite
             ShowSettings(true);
             for (int repeat = 0; repeat < 3; repeat++)
             {
-                for (int tab = 0; tab < 6; tab++) { settingsTabs[tab].PerformClick(); if (!advancedGroups[tab].Visible || pageHeading.Text != settingsTitles[tab]) throw new Exception("Settings tab navigation failed."); VerifyControlBoundsForTest(settingsPage); }
-                settingsBack.PerformClick(); if (settingsPage.Visible || !recordingPage.Visible || pageHeading.Text.Length != 0) throw new Exception("Back failed."); settingsGear.PerformClick();
+                for (int tab = 0; tab < 6; tab++) { settingsTabs[tab].PerformClick(); if (!advancedGroups[tab].Visible || pageHeading.Text != settingsTitles[tab] || settingsBack.Visible) throw new Exception("Settings tab navigation failed."); VerifyControlBoundsForTest(settingsPage); }
+                recordButton.PerformClick(); if (settingsPage.Visible || !recordingPage.Visible || pageHeading.Text != "Запись") throw new Exception("Sidebar navigation failed."); settingsGear.PerformClick();
             }
             Inputs(false); for (int i = 0; i < 4; i++) if (advancedGroups[i].Enabled) throw new Exception("Recording settings not locked."); if (!advancedGroups[4].Enabled || !advancedGroups[5].Enabled || advancedReset.Enabled) throw new Exception("Live preferences/reset policy failed."); Inputs(true);
-            SelectSettingsTab(0); advancedScroll.ContentHeight = 300; advancedScroll.ScrollTo(int.MaxValue); if (advancedScroll.ScrollOffset <= 0) throw new Exception("Capture scroll unavailable."); advancedScroll.ScrollTo(0);
+            SelectSettingsTab(0); advancedScroll.ContentHeight = advancedScroll.Height + 44; advancedScroll.ScrollTo(int.MaxValue); if (advancedScroll.ScrollOffset <= 0) throw new Exception("Capture scroll unavailable."); advancedScroll.ScrollTo(0);
             var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
             int previousReserve = freeSpace.Value;
             var wheel = new HandledMouseEventArgs(MouseButtons.None, 0, 5, 5, -120); typeof(Control).GetMethod("OnMouseWheel", flags).Invoke(freeSpace, new object[] { wheel });
             if (!wheel.Handled || advancedScroll.ScrollOffset != 44 || freeSpace.Value != previousReserve) throw new Exception("Wheel changed reserve or did not scroll.");
             var thumb = (Control)typeof(SettingsScrollPanel).GetField("thumb", flags).GetValue(advancedScroll);
             typeof(SettingsScrollThumb).GetField("dragOffset", flags).SetValue(thumb, 0); typeof(SettingsScrollThumb).GetMethod("DragTo", flags).Invoke(thumb, new object[] { thumb.Height });
-            if (advancedScroll.ScrollOffset != 44) throw new Exception("Scrollbar drag failed."); advancedScroll.ScrollTo(0); advancedScroll.ContentHeight = 254;
+            if (advancedScroll.ScrollOffset != 44) throw new Exception("Scrollbar drag failed."); advancedScroll.ScrollTo(0); advancedScroll.ContentHeight = 416;
             start.PreviewHover(true); if (ActiveAnimations != 0) throw new Exception("Hover starts a timer.");
             foreach (string palette in new[] { "ocean", "violet", "light", "mint" }) { ApplyPalette(palette); if (BackColor != Theme.Background) throw new Exception("Theme application failed."); }
             string oldName = settings.FilenameTemplate; filenameTemplate.Text = "../bad"; SaveTemplate(); if (settings.FilenameTemplate != oldName) throw new Exception("Invalid template applied."); filenameTemplate.Text = oldName;
@@ -267,7 +282,7 @@ namespace ReplayLite
             }
             report.AppendLine("SIX_ICON_TABS_BACK_HELP_THEMES_RECORDING_LOCK_AND_MIC_ONLY: PASS");
             report.AppendLine("SETTINGS_UI_AUTOSAVE_LIVE_PREFERENCES_SINGLE_RESET_CUSTOM_SCROLL_CLOSE_TO_EXIT: PASS");
-            AdvancedSettingsTests.Run(report); await AdvancedSettingsTests.VerifyBehaviorAsync(report);
+            await VerifyFeaturesForTest(report); AdvancedSettingsTests.Run(report); await AdvancedSettingsTests.VerifyBehaviorAsync(report);
             SelectSettingsTab(0); ShowSettings(true);
         }
     }

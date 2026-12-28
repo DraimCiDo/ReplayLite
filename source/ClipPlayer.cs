@@ -17,15 +17,18 @@ namespace ReplayLite
     sealed class ClipPlayer : UserControl
     {
         readonly PictureBox surface = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
-        readonly ActionButton play = new ActionButton { IconName = "pause" };
-        readonly ValueSlider seek = new ValueSlider { Maximum = 1000 }, volume = new ValueSlider { Value = 70 };
-        readonly ThemeLabel time = new ThemeLabel(), status = new ThemeLabel();
+        readonly ActionButton play = new ActionButton { IconName = "pause" }, previousMark = new ActionButton { IconName = "chevron-left" }, nextMark = new ActionButton { IconName = "chevron-right" }, edit = new ActionButton { IconName = "scissors", Menu = true };
+        readonly ActionButton setStart = new ActionButton(), setEnd = new ActionButton(), saveCut = new ActionButton();
+        readonly ClipTimeline timeline = new ClipTimeline(); readonly ValueSlider volume = new ValueSlider { Value = 70 };
+        readonly ThemeLabel time = new ThemeLabel(), range = new ThemeLabel(), status = new ThemeLabel();
+        CancellationTokenSource waveCancel; readonly CancellationTokenSource cutCancel = new CancellationTokenSource(); bool cutting; int snapRequest; Task snapping = Task.FromResult(0);
+        internal event Action<string> Saved;
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 250 };
         readonly object frameGate = new object(); readonly Stopwatch clock = new Stopwatch();
         readonly ClipEntry clip; readonly ClipPreview preview;
         CancellationTokenSource cancel; Task work = Task.FromResult(0); Bitmap frame;
         byte[] latest = new byte[640 * 360 * 3], reading = new byte[640 * 360 * 3];
-        bool posted, hasFrame, disposed, changingSeek, seeking, starting; int generation; double offset, pendingSeek;
+        bool posted, hasFrame, disposed, seeking, starting; int generation; double offset, pendingSeek;
         WaveOutEvent output;
         internal long Frames { get; private set; }
         internal bool IsPlaying { get; private set; }
@@ -37,27 +40,85 @@ namespace ReplayLite
         internal Color CenterPixel { get { return frame == null ? Color.Empty : frame.GetPixel(320, 180); } }
         internal void SetVolume(int value) { volume.Value = value; }
         internal void ScaleContent(float factor) { if (Math.Abs(factor - 1) > .01) foreach (Control control in Controls) control.Scale(new SizeF(factor, factor)); }
-        internal void RefreshLanguage() { play.AccessibleName = L.T(IsPlaying ? "Пауза" : "Воспроизвести"); Invalidate(true); }
+        internal void RefreshLanguage() { play.AccessibleName = L.T(IsPlaying ? "Пауза" : "Воспроизвести"); ShowRange(); Invalidate(true); }
+        internal bool Editing { get { return timeline.Editing; } }
+        internal double SelectionStart { get { return timeline.Start; } }
+        internal double SelectionEnd { get { return timeline.End; } }
+        internal bool HasWaveform { get { return timeline.Peaks != null; } }
+        internal List<double> Marks { get { return timeline.Marks; } }
+        internal IEnumerable<ActionButton> IconButtons { get { return new[] { play, previousMark, nextMark }; } }
+        void Place(ActionButton button, string text, int x, int y, int width, bool accent)
+        { button.Text = L.T(text); button.AccessibleName = L.T(text); button.SetBounds(x, y, width, 34); button.Font = new Font("Segoe UI", 9, accent ? FontStyle.Bold : FontStyle.Regular); button.BackColor = Theme.Background; button.Fill = accent ? Theme.Accent : Theme.Input; button.ForeColor = accent ? Theme.AccentText : Theme.Text; Controls.Add(button); }
         public ClipPlayer(ClipEntry clip, ClipPreview preview)
         {
             this.clip = clip; this.preview = preview; BackColor = Theme.Background;
-            surface.SetBounds(0, 0, 720, 242); surface.BackColor = Theme.Background; Controls.Add(surface);
-            play.SetBounds(0, 254, 38, 34); play.Fill = Theme.Input; play.AccessibleName = L.T("Пауза"); Controls.Add(play);
-            seek.SetBounds(48, 257, 400, 28); seek.AccessibleName = L.T("Позиция воспроизведения"); seek.BackColor = Theme.Background; Controls.Add(seek);
-            time.SetBounds(456, 258, 114, 28); time.TextAlign = ContentAlignment.MiddleCenter; time.ForeColor = Theme.Muted; Controls.Add(time);
-            volume.SetBounds(586, 257, 134, 28); volume.AccessibleName = L.T("Громкость плеера"); volume.BackColor = Theme.Background; Controls.Add(volume);
-            status.SetBounds(0, 296, 720, 24); status.ForeColor = Theme.Muted; status.Font = new Font("Segoe UI", 9); status.AutoEllipsis = true; Controls.Add(status);
+            surface.SetBounds(0, 0, 720, 326); surface.BackColor = Theme.Background; Controls.Add(surface);
+            timeline.SetBounds(0, 334, 720, 48); timeline.AccessibleName = L.T("Позиция воспроизведения"); timeline.Duration = preview.Duration; timeline.Marks = preview.Marks; Controls.Add(timeline);
+            Place(play, "Пауза", 0, 390, 40, false); Place(previousMark, "Предыдущая метка", 172, 390, 34, false); Place(nextMark, "Следующая метка", 210, 390, 34, false);
+            previousMark.Enabled = nextMark.Enabled = preview.Marks.Count > 0;
+            time.SetBounds(48, 390, 118, 34); time.TextAlign = ContentAlignment.MiddleCenter; time.ForeColor = Theme.Muted; Controls.Add(time);
+            volume.SetBounds(284, 393, 134, 28); volume.AccessibleName = L.T("Громкость плеера"); volume.BackColor = Theme.Background; Controls.Add(volume);
+            Place(edit, "Обрезать", 590, 390, 130, false); edit.Enabled = preview.Duration >= 1;
+            Place(setStart, "Начало здесь", 0, 432, 130, false); Place(setEnd, "Конец здесь", 138, 432, 130, false); Place(saveCut, "Сохранить фрагмент", 540, 432, 180, true);
+            range.SetBounds(280, 432, 250, 34); range.TextAlign = ContentAlignment.MiddleLeft; range.ForeColor = Theme.Muted; range.Font = new Font("Segoe UI", 9); Controls.Add(range);
+            status.SetBounds(0, 470, 720, 20); status.ForeColor = Theme.Muted; status.Font = new Font("Segoe UI", 9); status.AutoEllipsis = true; Controls.Add(status);
+            setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = false;
             play.Click += async delegate { if (IsPlaying) Pause(); else await PlayAsync(); };
-            seek.MouseDown += delegate { changingSeek = true; };
-            seek.ValueCommitted += async delegate
-            {
-                if (!changingSeek && Math.Abs(seek.Value / 1000.0 * preview.Duration - Position) <= .6) return;
-                changingSeek = false; pendingSeek = seek.Value / 1000.0 * preview.Duration; if (seeking) return; seeking = true;
-                try { double target; do { target = pendingSeek; await SeekAsync(target); } while (target != pendingSeek && !disposed); } finally { seeking = false; }
-            };
+            timeline.SeekCommitted += async delegate(double target) { await QueueSeek(target); };
+            timeline.RangeCommitted += delegate(bool start) { if (start) snapping = SnapStart(); else ShowRange(); };
+            previousMark.Click += async delegate { var mark = timeline.NextMark(Position, false); await QueueSeek(mark ?? 0); };
+            nextMark.Click += async delegate { var mark = timeline.NextMark(Position, true); if (mark.HasValue) await QueueSeek(mark.Value); };
+            edit.Click += async delegate { await SetEditing(!timeline.Editing); };
+            setStart.Click += delegate { if (timeline.End - Position < .5) timeline.SetRange(Position, preview.Duration); else timeline.SetRange(Position, timeline.End); snapping = SnapStart(); };
+            setEnd.Click += delegate { timeline.SetRange(Position - timeline.Start < .5 ? 0 : timeline.Start, Position); ShowRange(); };
+            saveCut.Click += async delegate { await SaveCut(); };
             volume.ValueChanged += delegate { if (output != null) output.Volume = volume.Value / 100f; };
-            timer.Tick += delegate { if (!changingSeek && preview.Duration > 0) seek.Value = (int)(Position / preview.Duration * 1000); time.Text = Stamp(Position) + " / " + Stamp(preview.Duration); };
-            VisibleChanged += delegate { if (!Visible) Pause(); };
+            timer.Tick += delegate { ShowPosition(); };
+            VisibleChanged += async delegate { if (!Visible) { Pause(); CancelWaveform(); } else if (timeline.Editing) await LoadWaveform(); };
+        }
+        void ShowPosition() { if (!timeline.Dragging) timeline.Position = Position; time.Text = Stamp(Position) + " / " + Stamp(preview.Duration); }
+        void ShowRange() { range.Text = Stamp(timeline.Start) + " – " + Stamp(timeline.End) + " · " + (timeline.End - timeline.Start).ToString("0.0") + L.T(" с"); }
+        async Task QueueSeek(double target)
+        {
+            pendingSeek = target; if (seeking) return; seeking = true;
+            try { do { target = pendingSeek; await SeekAsync(target); } while (target != pendingSeek && !disposed); } finally { seeking = false; }
+        }
+        internal async Task SetEditing(bool value)
+        {
+            if (cutting) return; timeline.Editing = value; setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = value; edit.Text = L.T(value ? "Закрыть" : "Обрезать"); status.Text = "";
+            if (!value) { CancelWaveform(); return; }
+            Pause(); ShowRange(); await LoadWaveform();
+        }
+        void CancelWaveform() { if (waveCancel != null) { waveCancel.Cancel(); waveCancel = null; } }
+        async Task LoadWaveform()
+        {
+            if (timeline.Peaks != null || waveCancel != null || !preview.HasAudio || disposed) return; var cancellation = new CancellationTokenSource(); waveCancel = cancellation;
+            try { var peaks = await ClipTools.Waveform(clip, preview.Duration, 360, cancellation.Token); if (!disposed && waveCancel == cancellation) timeline.Peaks = peaks; }
+            catch (OperationCanceledException) { } catch (IOException error) { if (!disposed) status.Text = error.Message; }
+            finally { if (waveCancel == cancellation) waveCancel = null; cancellation.Dispose(); }
+        }
+        internal Task SelectRange(double start, double end) { timeline.SetRange(start, end); return snapping = SnapStart(); }
+        async Task SnapStart()
+        {
+            int request = ++snapRequest; ShowRange(); Pause(); await work;
+            try
+            {
+                double key = await ClipTools.KeyframeBefore(clip, timeline.Start, cutCancel.Token); if (disposed || request != snapRequest) return;
+                timeline.SetRange(key, timeline.End); ShowRange(); status.Text = L.T("Начало выровнено по ключевому кадру: видео не перекодируется.");
+            }
+            catch (OperationCanceledException) { } catch (IOException error) { if (!disposed) status.Text = error.Message; }
+        }
+        internal async Task<string> SaveCut()
+        {
+            if (cutting || disposed) return null; cutting = true; saveCut.Enabled = setStart.Enabled = setEnd.Enabled = timeline.Enabled = edit.Enabled = play.Enabled = false; Pause(); status.Text = L.T("Сохраняем фрагмент…");
+            try
+            {
+                await work; await snapping; string path = await ClipTools.Cut(clip, timeline.Start, timeline.End, cutCancel.Token);
+                if (Saved != null) Saved(path); if (!disposed) status.Text = L.T("Сохранено: ") + Path.GetFileName(path); return path;
+            }
+            catch (OperationCanceledException) { return null; }
+            catch (Exception error) { if (!disposed) status.Text = error.Message; return null; }
+            finally { cutting = false; if (!disposed) saveCut.Enabled = setStart.Enabled = setEnd.Enabled = timeline.Enabled = edit.Enabled = play.Enabled = true; }
         }
         internal static string Stamp(double seconds) { return TimeSpan.FromSeconds(double.IsNaN(seconds) || double.IsInfinity(seconds) ? 0 : Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture); }
         internal void Pause()
@@ -67,10 +128,10 @@ namespace ReplayLite
             play.IconName = "square-play"; play.AccessibleName = L.T("Воспроизвести"); play.Invalidate();
         }
         internal async Task SeekAsync(double position)
-        { bool resume = IsPlaying; Pause(); await work; offset = Math.Max(0, Math.Min(preview.Duration, position)); time.Text = Stamp(offset) + " / " + Stamp(preview.Duration); if (resume) await PlayAsync(); }
+        { bool resume = IsPlaying; Pause(); await work; offset = Math.Max(0, Math.Min(preview.Duration, position)); ShowPosition(); if (resume) await PlayAsync(); }
         internal async Task PlayAsync()
         {
-            if (disposed || IsPlaying || starting) return; starting = true; int request = generation;
+            if (disposed || IsPlaying || starting || cutting) return; starting = true; int request = generation;
             try { await work; } finally { starting = false; }
             if (disposed || !Visible || request != generation) return;
             if (!ClipLibrary.SameFile(clip)) { status.Text = L.T("Клип изменён или удалён. Обновите список."); return; }
@@ -92,7 +153,7 @@ namespace ReplayLite
                     if (fallback) { status.Text = L.T("Аппаратный просмотр недоступен, используем CPU."); await Decode(id, token, false); }
                 }
                 finally { ClipProcess.Gate.Release(); }
-                if (!token.IsCancellationRequested && id == generation) { offset = preview.Duration; clock.Reset(); IsPlaying = false; timer.Stop(); play.IconName = "square-play"; play.Invalidate(); status.Text = ""; time.Text = Stamp(offset) + " / " + Stamp(preview.Duration); }
+                if (!token.IsCancellationRequested && id == generation) { offset = preview.Duration; clock.Reset(); IsPlaying = false; timer.Stop(); play.IconName = "square-play"; play.Invalidate(); status.Text = ""; ShowPosition(); }
             }
             catch (OperationCanceledException) { }
             catch (Exception error) { if (!disposed && id == generation) { Pause(); status.Text = L.T("Не удалось воспроизвести видео: ") + error.Message; } }
@@ -142,7 +203,7 @@ namespace ReplayLite
         }
         static async Task<string> ReadErrors(StreamReader reader)
         { var text = new System.Text.StringBuilder(); var block = new char[1024]; int count; while ((count = await reader.ReadAsync(block, 0, block.Length).ConfigureAwait(false)) > 0) if (text.Length < 300) text.Append(block, 0, Math.Min(count, 300 - text.Length)); return text.ToString(); }
-        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); float scale = Width / 720f; LucideAssets.Draw(e.Graphics, "headphones", new Rectangle((int)(568 * scale), (int)(263 * scale), Math.Max(12, (int)(16 * scale)), Math.Max(12, (int)(16 * scale))), Theme.Muted); }
+        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); float scale = Width / 720f; LucideAssets.Draw(e.Graphics, "headphones", new Rectangle((int)(262 * scale), (int)(399 * scale), Math.Max(12, (int)(16 * scale)), Math.Max(12, (int)(16 * scale))), Theme.Muted); }
         async Task ReadVideo(Stream input, int id, CancellationToken token)
         {
             while (!token.IsCancellationRequested)
@@ -167,6 +228,6 @@ namespace ReplayLite
             if (!clock.IsRunning && IsPlaying) clock.Restart(); if (status.Text == L.T("Открываем видео…")) status.Text = ""; surface.Invalidate();
         }
         protected override void Dispose(bool disposing)
-        { if (disposing && !disposed) { Pause(); disposed = true; timer.Dispose(); surface.Image = null; if (frame != null) frame.Dispose(); } base.Dispose(disposing); }
+        { if (disposing && !disposed) { Pause(); disposed = true; CancelWaveform(); cutCancel.Cancel(); timer.Dispose(); surface.Image = null; if (frame != null) frame.Dispose(); } base.Dispose(disposing); }
     }
 }

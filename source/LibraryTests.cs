@@ -33,23 +33,26 @@ namespace ReplayLite
                 if (!broken) throw new Exception("Invalid media was reported as a valid preview.");
                 using (var canceled = new CancellationTokenSource()) { canceled.Cancel(); bool stopped = false; try { await ClipLibrary.Preview(entry, canceled.Token); } catch (OperationCanceledException) { stopped = true; } if (!stopped) throw new Exception("Preview ignores cancellation."); }
                 report.AppendLine("LIBRARY_FILTER_REAL_METADATA_THUMBNAIL_CORRUPT_AND_CANCEL: PASS");
-                settings.Folder = folder.Text = fixture; ShowLibrary(); await libraryLoading;
-                if (recordingPage.Visible || settingsPage.Visible || !libraryOpen || clipCards.Count != 2 || libraryButton.Visible || update.Visible || !libraryNext.Enabled) throw new Exception("Library page navigation or pagination failed.");
+                for (int i = 0; i < 4; i++) File.Copy(good, Path.Combine(fixture, "Copy-" + i + ".mp4"));
+                clipIndex = new ClipIndex(Path.Combine(root, "index", "clips.tsv")); settings.Folder = folder.Text = fixture; ShowLibrary(); await libraryLoading;
+                if (recordingPage.Visible || settingsPage.Visible || !libraryOpen || clipCards.Count != 6 || settingsBack.Visible || pageHeading.Text != "Повторы" || !libraryNext.Enabled) throw new Exception("Library page navigation or pagination failed.");
                 var oldCard = new WeakReference(clipCards[0]); libraryIndex = 1; await LoadLibraryPage(); if (clipCards.Count != 1 || !libraryPrevious.Enabled || libraryNext.Enabled) throw new Exception("Last library page is invalid.");
                 libraryLoading = Task.FromResult(0); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); if (oldCard.IsAlive) throw new Exception("Disposed cards remain referenced after pagination.");
                 languageChoiceForLibraryTest("en"); await libraryLoading; if (pageHeading.Text != "Replays") throw new Exception("Library header did not translate.");
                 languageChoiceForLibraryTest("ru"); await libraryLoading;
-                for (int i = 0; i < 20; i++) { clipCache.Add(new ClipEntry { Path = "cache-" + i, Length = i }, preview); } if (clipCache.Count != 12) throw new Exception("Preview cache grows beyond its bound.");
-                report.AppendLine("LIBRARY_PAGINATION_RU_EN_DISPOSED_CARDS_RELEASED_CACHE_TWELVE: PASS");
+                for (int i = 0; i < 40; i++) { clipCache.Add(new ClipEntry { Path = "cache-" + i, Length = i }, preview); } if (clipCache.Count != ClipPreviewCache.Capacity) throw new Exception("Preview cache grows beyond its bound.");
+                report.AppendLine("LIBRARY_PAGINATION_RU_EN_DISPOSED_CARDS_RELEASED_CACHE_BOUNDED: PASS");
                 int gdiBefore; using (var process = System.Diagnostics.Process.GetCurrentProcess()) gdiBefore = GetGuiResources(process.Handle, 0);
                 for (int cycle = 0; cycle < 10; cycle++) { libraryIndex = cycle % 2; await LoadLibraryPage(); }
                 libraryLoading = Task.FromResult(0); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
                 using (var process = System.Diagnostics.Process.GetCurrentProcess()) { int growth = GetGuiResources(process.Handle, 0) - gdiBefore; if (growth > 2) throw new Exception("Library pagination leaks GDI resources: " + growth); report.AppendLine("TEN_LIBRARY_PAGES_GDI_DELTA=" + growth); }
-                await OpenClip(entry); if (player == null) throw new Exception("Embedded player did not open."); player.SetVolume(0);
+                await VerifyLibraryToolsForTest(entry, report); await FeatureTests.Editing(report, Path.Combine(root, "Монтаж"));
+                entry = clips.Find(item => item.Path == good); await OpenClip(entry); if (player == null) throw new Exception("Embedded player did not open."); player.SetVolume(0);
                 try { await Until(() => player.Frames >= 6 && player.HasRenderedFrame, 10000, "Embedded player never decoded frames."); } catch { throw new Exception("Embedded player: " + player.Diagnostic); }
                 if (player.CenterPixel.R < 200 || player.CenterPixel.B > 50) throw new Exception("Embedded player frame colors are wrong.");
                 player.Pause(); await player.Completion; long frames = player.Frames; await Task.Delay(200); if (player.IsPlaying || player.Frames != frames || ClipProcess.Active != 0) throw new Exception("Paused player retains decode work.");
                 await player.SeekAsync(.5); await player.PlayAsync(); await Until(() => player.Frames >= 4, 10000, "Playback failed after seek.");
+                await VerifyEditorForTest(report); await player.PlayAsync();
                 Hide(); await player.Completion; if (player.IsPlaying || ClipProcess.Active != 0) throw new Exception("Hidden player retains decoding/audio."); Show();
                 ClosePlayer(); await libraryLoading; ShowSettings(false); if (libraryOpen || libraryWatcher != null || player != null || !libraryButton.Visible) throw new Exception("Leaving library retains worker or watcher.");
                 report.AppendLine("EMBEDDED_REAL_VIDEO_AUDIO_PAUSE_SEEK_RESUME_HIDE_DISPOSE: PASS");

@@ -11,13 +11,18 @@ namespace ReplayLite
     {
         readonly TextBox editor = new TextBox { BorderStyle = BorderStyle.None, MaxLength = 100 };
         public override string Text { get { return editor == null ? "" : editor.Text; } set { if (editor != null) editor.Text = value; } }
+        public string Placeholder = "";
         public int MaxLength { get { return editor.MaxLength; } set { editor.MaxLength = value; } }
         public TextField()
         {
             Theme.Canvas(this); TabStop = false; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             editor.BackColor = Theme.Input; editor.ForeColor = Theme.Text; Controls.Add(editor);
-            editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
+            editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.HandleCreated += delegate { SetCue(); }; L.Changed += CueChanged; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
         }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wide, string text);
+        void SetCue() { if (editor.IsHandleCreated && Placeholder.Length > 0) SendMessage(editor.Handle, 0x1501, new IntPtr(1), L.T(Placeholder)); }
+        void CueChanged(object sender, EventArgs e) { SetCue(); }
+        protected override void Dispose(bool disposing) { if (disposing) L.Changed -= CueChanged; base.Dispose(disposing); }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (editor != null) { editor.Font = Font; LayoutEditor(); } }
         protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); if (editor != null) editor.ForeColor = ForeColor; }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); LayoutEditor(); }
@@ -218,6 +223,8 @@ namespace ReplayLite
         }
         public override string ToString() { return ((Modifiers & 2) != 0 ? "Ctrl + " : "") + ((Modifiers & 1) != 0 ? "Alt + " : "") + ((Modifiers & 4) != 0 ? "Shift + " : "") + ((Modifiers & 8) != 0 ? "Win + " : "") + Name(Key); }
         public static KeyBinding Default { get { return new KeyBinding(6, Keys.F9); } }
+        public static KeyBinding DefaultMark { get { return new KeyBinding(6, Keys.F8); } }
+        internal bool Same(KeyBinding other) { return Modifiers == other.Modifiers && Key == other.Key; }
     }
     sealed class BindingEventArgs : EventArgs
     { public readonly KeyBinding Binding; public bool Accepted; public BindingEventArgs(KeyBinding binding) { Binding = binding; } }
