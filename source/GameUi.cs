@@ -23,7 +23,6 @@ namespace ReplayLite
         static readonly string[] DurationTitles = { "30 секунд", "2 минуты", "5 минут", "10 минут" }; static readonly int[] Durations = { 30, 120, 300, 600 };
         void NavigationButton(ActionButton button, string icon, string text, int y)
         { StyleButton(button, text, sidebar, 10, y, 180, 34, false); button.IconName = icon; button.Menu = true; button.AccessibleName = text; button.Fill = Theme.Background; button.Font = new Font("Segoe UI", 9); }
-        void NavigationCaption(string text, int y) { LabelAt(sidebar, text, 20, y, 170, 18, 8.5f, false, Theme.Muted).BackColor = Theme.Background; }
         string RecordingKey()
         { var config = settings.For(GamePath); return config.CaptureKey + (config.WindowOnly ? "|" + (game == null ? 0 : game.Pid) : ""); }
         async Task<bool> FollowGameWindow()

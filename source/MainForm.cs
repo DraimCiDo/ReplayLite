@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -37,7 +36,7 @@ namespace ReplayLite
         readonly TextBox folder = new TextBox();
         readonly ActionButton start = new ActionButton(), save = new ActionButton(), browse = new ActionButton(), openFolder = new ActionButton();
         readonly Panel recordingPage = new Panel(), settingsPage = new Panel();
-        readonly ActionButton settingsBack = new ActionButton();
+        readonly ActionButton settingsGear = new ActionButton(), settingsBack = new ActionButton();
         readonly Label pageHeading = new ThemeLabel(); bool settingsOpen;
         readonly Label settingsNote = new ThemeLabel(), videoSummary = new ThemeLabel();
         readonly string appVersion = typeof(MainForm).Assembly.GetName().Version.ToString(3);
@@ -65,10 +64,10 @@ namespace ReplayLite
             sidebar.SetBounds(0, 0, 200, 644); sidebar.BackColor = Theme.Background; Controls.Add(sidebar); var divider = new Panel { BackColor = Theme.Border }; divider.SetBounds(199, 0, 1, 644); sidebar.Controls.Add(divider);
             appLogo.SetBounds(18, 20, 30, 30); appLogo.SizeMode = PictureBoxSizeMode.Zoom; appLogo.BackColor = Theme.Background; appLogo.AccessibleName = "ReplayLite"; sidebar.Controls.Add(appLogo);
             appName.Text = "ReplayLite"; appName.VersionText = "v" + appVersion; appName.SetBounds(56, 10, 134, 48); appName.Font = new Font("Segoe UI", 13, FontStyle.Bold); appName.BackColor = Theme.Background; appName.ForeColor = Theme.Text; sidebar.Controls.Add(appName);
-            NavigationCaption(L.T("Запись и клипы"), 72); NavigationButton(recordButton, "video", L.T("Запись"), 94); NavigationButton(libraryButton, "clapperboard", L.T("Повторы"), 130); NavigationButton(highlightsButton, "mark-kill", L.T("Хайлайты"), 166);
-            NavigationCaption(L.T("Настройки"), 216); for (int i = 0; i < settingsTitles.Length; i++) { int tab = i; var item = new ActionButton(); NavigationButton(item, SettingsIcons[i], L.T(settingsTitles[i]), 238 + 36 * SettingsOrder[i]); item.Click += delegate { ShowSettings(true); SelectSettingsTab(tab); }; settingsTabs.Add(item); }
+            NavigationButton(recordButton, "video", L.T("Запись"), 76); NavigationButton(libraryButton, "clapperboard", L.T("Повторы"), 114); NavigationButton(highlightsButton, "mark-kill", L.T("Хайлайты"), 152); NavigationButton(settingsGear, "settings", L.T("Настройки"), 190);
+            for (int i = 0; i < 7; i++) { int tab = i; var item = new ActionButton(); StyleButton(item, L.T(SettingsTabs[i]), settingsPage, 131 * SettingsOrder[i], 0, 122, 34, false); item.IconName = SettingsIcons[i]; item.Menu = true; item.Radius = 17; item.Font = new Font("Segoe UI", 9); item.BackColor = Theme.Background; item.AccessibleName = L.T(settingsTitles[i]); Tip(item, L.T(settingsTitles[i])); item.Click += delegate { SelectSettingsTab(tab); }; settingsTabs.Add(item); }
             NavigationButton(update, "download", L.T("Обновления"), 596); update.AccessibleName = L.T("Проверить обновления"); update.Click += async delegate { await OpenUpdates(); };
-            recordButton.Click += delegate { ShowSettings(false); }; settingsBack.Click += delegate { NavigateBack(); };
+            recordButton.Click += delegate { ShowSettings(false); }; settingsGear.Click += delegate { ShowSettings(true); }; settingsBack.Click += delegate { NavigateBack(); };
             libraryButton.Click += delegate { if (player != null && !highlightsView) ClosePlayer(); else ShowLibrary(); }; highlightsButton.Click += delegate { if (player != null && highlightsView) ClosePlayer(); else ShowLibrary(true); };
             dock.SetBounds(214, 14, 908, 86); dock.BackColor = Theme.Background; Controls.Add(dock); badge.SetBounds(972, 110, 150, 28); badge.BackColor = Theme.Background; Controls.Add(badge);
             StyleButton(settingsBack, "", this, 214, 106, 36, 36, false); settingsBack.Glyph = NavigationGlyph.Back; settingsBack.AccessibleName = L.T("Назад"); settingsBack.Fill = Theme.Background; settingsBack.Radius = 18;
@@ -133,9 +132,10 @@ namespace ReplayLite
         }
         void UpdateNavigation()
         {
-            foreach (var item in new[] { recordButton, libraryButton, highlightsButton }.Concat(settingsTabs))
+            var items = new List<ActionButton>(settingsTabs) { recordButton, libraryButton, highlightsButton, settingsGear };
+            foreach (var item in items)
             {
-                bool active = item == (libraryOpen ? highlightsView ? highlightsButton : libraryButton : settingsOpen ? settingsTabs[settingsTab] : recordButton);
+                bool active = item == settingsTabs[settingsTab] || item == (libraryOpen ? highlightsView ? highlightsButton : libraryButton : settingsOpen ? settingsGear : recordButton);
                 item.Selected = active; item.Fill = active ? Theme.Input : Theme.Background; item.ForeColor = Theme.Text; item.Invalidate();
             }
             settingsBack.Visible = libraryOpen && player != null; RefreshUpdateIndicator(false);
@@ -645,7 +645,7 @@ namespace ReplayLite
             report.AppendLine("SHUTDOWN_QUERY_BLOCKS_CAPTURE_AND_ERRORS_CANCEL_RESUMES: PASS");
             report.AppendLine("CONFIRMED_SHUTDOWN_STOPS_CHILDREN_AND_TRAY_SYNCHRONOUSLY: PASS");
             var newer = new ReleaseInfo { Version = new Version(99, 1, 2, 0) };
-            if (!SetAvailableRelease(newer) || !trayUpdate.Available || !update.Text.Contains("99.1.2") || !update.AttentionDot || tray.Icon != icons[(int)TrayState.Update] || appLogo.Image != brand || update.Parent != sidebar || update.Top <= settingsTabs[5].Bottom || update.Bottom > sidebar.Height || SetAvailableRelease(newer)) throw new Exception("Separate update button or deduplicated notice missing.");
+            if (!SetAvailableRelease(newer) || !trayUpdate.Available || !update.Text.Contains("99.1.2") || !update.AttentionDot || tray.Icon != icons[(int)TrayState.Update] || appLogo.Image != brand || update.Parent != sidebar || update.Top <= settingsGear.Bottom || update.Bottom > sidebar.Height || SetAvailableRelease(newer)) throw new Exception("Separate update button or deduplicated notice missing.");
             var updateMenu = (RoundedMenu)tray.ContextMenuStrip; updateMenu.Show(this, new Point(30, 100)); await Task.Delay(25); VerifyMenuForTest(updateMenu, true, 6); updateMenu.Close();
             if (SetAvailableRelease(new ReleaseInfo { Version = typeof(MainForm).Assembly.GetName().Version }) || trayUpdate.Available || availableRelease != null || update.AttentionDot) throw new Exception("Current version offered as an update.");
             report.AppendLine("UPDATE_NOTICE_NEW_VERSION_ONLY_NO_DUPLICATE: PASS");

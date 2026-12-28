@@ -21,7 +21,7 @@ namespace ReplayLite
         CardPanel advancedOptions; bool advancedSync; int advancedPreviewGroup, settingsTab;
         bool IAnimationPreference.AnimationsEnabled { get { return false; } }
         readonly string[] settingsTitles = { L.T("Экран и буфер"), L.T("Сохранение клипов"), L.T("Видео"), L.T("Звук"), L.T("Клавиши и отклик"), L.T("Приложение и Windows"), L.T("Игры") };
-        static readonly string[] SettingsIcons = { "monitor", "folder", "video", "headphones", "keyboard", "panels-top-left", "gamepad-2" }; static readonly int[] SettingsOrder = { 0, 1, 2, 3, 5, 6, 4 };
+        static readonly string[] SettingsIcons = { "monitor", "folder", "video", "headphones", "keyboard", "panels-top-left", "gamepad-2" }; static readonly string[] SettingsTabs = { "Экран", "Клипы", "Видео", "Звук", "Клавиши", "Приложение", "Игры" }; static readonly int[] SettingsOrder = { 0, 1, 2, 3, 5, 6, 4 };
         void InitializePreferenceInputs()
         {
             settings.SystemDevice = ""; // System audio follows Windows; retain legacy file parsing for compatibility.
@@ -48,17 +48,17 @@ namespace ReplayLite
             InitializeMarkHotkey();
             foreach (var select in new[] { duration, fps, sound, display }) select.SelectedIndexChanged += CaptureOptionsChanged;
             rate.ValueChanged += CaptureOptionsChanged;
-            Tip(settingsBack, L.T("Вернуться на главную")); Tip(update, L.T("Проверить обновления"));
+            Tip(settingsGear, L.T("Настройки")); Tip(settingsBack, L.T("Вернуться на главную")); Tip(update, L.T("Проверить обновления"));
         }
         void BuildAdvancedSettings()
         {
             advancedSync = true;
-            advancedOptions = Card(settingsPage, 0, 0, 908, 484);
-            advancedScroll = new SettingsScrollPanel { ContentHeight = 416 }; advancedScroll.SetBounds(22, 18, 868, 416); advancedOptions.Controls.Add(advancedScroll);
+            advancedOptions = Card(settingsPage, 0, 46, 908, 438);
+            advancedScroll = new SettingsScrollPanel { ContentHeight = 370 }; advancedScroll.SetBounds(22, 18, 868, 370); advancedOptions.Controls.Add(advancedScroll);
             advancedGroups = new Panel[7];
             for (int i = 0; i < 7; i++)
             {
-                advancedGroups[i] = new Panel { BackColor = Theme.Card }; advancedGroups[i].SetBounds(0, 0, 658, 416); advancedScroll.Content.Controls.Add(advancedGroups[i]);
+                advancedGroups[i] = new Panel { BackColor = Theme.Card }; advancedGroups[i].SetBounds(0, 0, 658, 370); advancedScroll.Content.Controls.Add(advancedGroups[i]);
             }
             var capture = advancedGroups[0];
             AdvancedField(capture, L.T("Монитор"), display, 0, 0, L.T("Выберите экран для записи. Монитор должен быть подключён к видеокарте NVIDIA."));
@@ -134,8 +134,8 @@ namespace ReplayLite
             languageChoice = Choice(new[] { L.T("Русский"), "English" }, settings.Language == "en" ? 1 : 0); AdvancedField(system, L.T("Язык приложения"), languageChoice, 344, 96, L.T("Меняет язык меню, подсказок и уведомлений. Текущая запись продолжится без перезапуска."));
             startupInfo.SetBounds(0, 166, 658, 46); system.Controls.Add(startupInfo);
 
-            advancedNote = settingsNote; advancedNote.BackColor = Theme.Card; advancedNote.ForeColor = Theme.Muted; advancedNote.Font = new Font("Segoe UI", 8); advancedNote.SetBounds(22, 444, 510, 28); advancedOptions.Controls.Add(advancedNote);
-            advancedReset = new ActionButton(); StyleButton(advancedReset, L.T("Сброс"), advancedOptions, 754, 438, 132, 34, false); advancedReset.Font = new Font("Segoe UI", 9); advancedReset.Click += delegate { ResetAdvancedSettings(); };
+            advancedNote = settingsNote; advancedNote.BackColor = Theme.Card; advancedNote.ForeColor = Theme.Muted; advancedNote.Font = new Font("Segoe UI", 8); advancedNote.SetBounds(22, 398, 510, 28); advancedOptions.Controls.Add(advancedNote);
+            advancedReset = new ActionButton(); StyleButton(advancedReset, L.T("Сброс"), advancedOptions, 754, 392, 132, 34, false); advancedReset.Font = new Font("Segoe UI", 9); advancedReset.Click += delegate { ResetAdvancedSettings(); };
             Tip(advancedReset, L.T("Сбросить запись, звук, отклик, поведение окна и тему. Монитор, папка клипов, горячая клавиша и регистрация автозапуска сохраняются."));
             systemVolume.Value = settings.SystemVolume; microphoneVolume.Value = settings.MicrophoneVolume; freeSpace.Value = settings.FreeSpaceMb; storageLimit.Value = settings.StorageLimitGb; limitStorage.Checked = settings.LimitStorage; separateTracks.Checked = settings.SeparateTracks; feedbackVolume.Value = settings.FeedbackVolume;
             cursorCapture.Checked = settings.CaptureCursor; stopLowSpace.Checked = settings.StopWhenLowSpace; saveNotice.Checked = settings.SaveNotification; saveSound.Checked = settings.SaveSound;
@@ -175,7 +175,7 @@ namespace ReplayLite
         {
             CancelHotkeyCapture(); CloseSettingsPopups(); settingsTab = Math.Max(0, Math.Min(6, tab));
             for (int i = 0; i < 7; i++) { advancedGroups[i].Visible = i == settingsTab; }
-            advancedScroll.ContentHeight = (int)Math.Round(416 * uiScale); advancedScroll.ScrollTo(0);
+            advancedScroll.ContentHeight = (int)Math.Round(370 * uiScale); advancedScroll.ScrollTo(0);
             if (settingsTab == 6) RefreshProfiles();
             if (settingsTab == 3) RefreshAudioChoices(); if (settingsOpen) UpdateNavigation();
         }
@@ -269,7 +269,7 @@ namespace ReplayLite
             if (!wheel.Handled || advancedScroll.ScrollOffset != 44 || freeSpace.Value != previousReserve) throw new Exception("Wheel changed reserve or did not scroll.");
             var thumb = (Control)typeof(SettingsScrollPanel).GetField("thumb", flags).GetValue(advancedScroll);
             typeof(SettingsScrollThumb).GetField("dragOffset", flags).SetValue(thumb, 0); typeof(SettingsScrollThumb).GetMethod("DragTo", flags).Invoke(thumb, new object[] { thumb.Height });
-            if (advancedScroll.ScrollOffset != 44) throw new Exception("Scrollbar drag failed."); advancedScroll.ScrollTo(0); advancedScroll.ContentHeight = 416;
+            if (advancedScroll.ScrollOffset != 44) throw new Exception("Scrollbar drag failed."); advancedScroll.ScrollTo(0); advancedScroll.ContentHeight = 370;
             start.PreviewHover(true); if (ActiveAnimations != 0) throw new Exception("Hover starts a timer.");
             foreach (string palette in new[] { "ocean", "violet", "light", "mint" }) { ApplyPalette(palette); if (BackColor != Theme.Background) throw new Exception("Theme application failed."); }
             string oldName = settings.FilenameTemplate; filenameTemplate.Text = "../bad"; SaveTemplate(); if (settings.FilenameTemplate != oldName) throw new Exception("Invalid template applied."); filenameTemplate.Text = oldName;
