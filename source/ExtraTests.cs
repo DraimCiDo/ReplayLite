@@ -62,6 +62,7 @@ namespace ReplayLite
                 for (int round = 0; round < 6; round++) using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous)) { client.Connect(5000); Check(await Line(new StreamReader(client)) == "hello", "Reconnect failed."); }
             }
             bool closed = false; using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut)) try { client.Connect(300); } catch (TimeoutException) { closed = true; } catch (IOException) { closed = true; } Check(closed, "Pipe survived the server.");
+            clock.Restart(); await Task.WhenAll(Enumerable.Range(0, 16).Select(item => Task.Run(() => Thread.Sleep(20)))); Check(clock.ElapsedMilliseconds < 1000, "Control pipe holds worker threads: " + clock.ElapsedMilliseconds); report.AppendLine("WORKER_THREADS_FREE_AFTER_PIPE_MS=" + clock.ElapsedMilliseconds);
             report.AppendLine("LOCAL_CONTROL_PIPE_GREETING_COMMANDS_LIMITS_RECONNECT_AND_CLOSE: PASS");
         }
         internal static async Task<string> Line(StreamReader reader)
