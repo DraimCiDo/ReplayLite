@@ -173,7 +173,7 @@ namespace ReplayLite
             {
                 using (var ready = new ManualResetEvent(false))
                 {
-                    thread = new Thread(() => { form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, ClientSize = new Size(width, height) }; form.Shown += delegate { Handle = form.Handle; ready.Set(); }; Application.Run(form); }) { IsBackground = true };
+                    thread = new Thread(() => { form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ClientSize = new Size(width, height) }; form.Shown += delegate { form.Visible = false; form.Visible = true; Handle = form.Handle; ready.Set(); }; Application.Run(form); }) { IsBackground = true };
                     thread.SetApartmentState(ApartmentState.STA); thread.Start(); Assert(ready.WaitOne(10000), "Fixture window did not open");
                 }
             }
