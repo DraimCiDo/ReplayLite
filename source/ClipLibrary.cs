@@ -13,10 +13,10 @@ namespace ReplayLite
 {
     sealed class ClipEntry
     {
-        public string Path, Name, Game = ""; public bool Favorite; public long Length; public DateTime Modified;
+        public string Path, Name, Game = ""; public int Kills; public bool Favorite; public long Length; public DateTime Modified;
         public string Key { get { return Path + "|" + Length + "|" + Modified.Ticks; } }
     }
-    sealed class ClipPreview { public double Duration; public bool HasAudio; public byte[] Image; public string Error; public List<double> Marks = new List<double>(); }
+    sealed class ClipPreview { public double Duration; public bool HasAudio; public byte[] Image; public string Error; public List<ClipMark> Marks = new List<ClipMark>(); }
     sealed class ClipScan { public List<ClipEntry> Clips = new List<ClipEntry>(); public bool Limited; }
     static class ClipLibrary
     {
@@ -42,10 +42,10 @@ namespace ReplayLite
             }
             result.Clips.Sort((a, b) => { int order = b.Modified.CompareTo(a.Modified); return order != 0 ? order : StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name); }); return result;
         }
-        internal static List<ClipEntry> Filter(List<ClipEntry> clips, string query, string game, bool favorites, int sort)
+        internal static List<ClipEntry> Filter(List<ClipEntry> clips, string query, string game, bool favorites, int sort, bool kills = false)
         {
             var words = (query ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            var found = clips.Where(clip => (!favorites || clip.Favorite) && (game == null || clip.Game == game) && words.All(word => clip.Name.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0 || clip.Game.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0));
+            var found = clips.Where(clip => (!favorites || clip.Favorite) && (!kills || clip.Kills > 0) && (game == null || clip.Game == game) && words.All(word => clip.Name.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0 || clip.Game.IndexOf(word, StringComparison.CurrentCultureIgnoreCase) >= 0));
             return (sort == 1 ? found.OrderBy(clip => clip.Modified) : sort == 2 ? found.OrderByDescending(clip => clip.Length) : sort == 3 ? found.OrderBy(clip => clip.Name, StringComparer.CurrentCultureIgnoreCase) : found.OrderByDescending(clip => clip.Modified)).ToList();
         }
         internal static bool SameFile(ClipEntry clip)
@@ -54,12 +54,12 @@ namespace ReplayLite
         {
             if (!SameFile(clip)) throw new IOException(L.T("Клип изменён или удалён. Обновите список."));
             var preview = new ClipPreview();
-            byte[] json = await ClipProcess.Read("ffprobe.exe", new[] { "-v", "error", "-show_entries", "format=duration:stream=codec_type:chapter=start_time", "-of", "json", clip.Path }, 524288, token);
+            byte[] json = await ClipProcess.Read("ffprobe.exe", new[] { "-v", "error", "-show_entries", "format=duration:stream=codec_type:chapter=start_time:chapter_tags=title", "-of", "json", clip.Path }, 524288, token);
             var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(System.Text.Encoding.UTF8.GetString(json)); object value;
             if (data.TryGetValue("format", out value)) { object duration; var format = value as Dictionary<string, object>; if (format != null && format.TryGetValue("duration", out duration)) double.TryParse(Convert.ToString(duration, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out preview.Duration); }
             if (double.IsNaN(preview.Duration) || double.IsInfinity(preview.Duration) || preview.Duration < 0) preview.Duration = 0;
             if (data.TryGetValue("streams", out value)) foreach (Dictionary<string, object> stream in (IEnumerable)value) { object kind; if (stream.TryGetValue("codec_type", out kind) && (string)kind == "audio") preview.HasAudio = true; }
-            if (data.TryGetValue("chapters", out value)) foreach (Dictionary<string, object> chapter in (IEnumerable)value) { object start; double time; if (preview.Marks.Count < 100 && chapter.TryGetValue("start_time", out start) && double.TryParse(Convert.ToString(start, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out time) && time > .05 && time < preview.Duration) preview.Marks.Add(time); }
+            if (data.TryGetValue("chapters", out value)) foreach (Dictionary<string, object> chapter in (IEnumerable)value) { object start; double time; if (preview.Marks.Count < 100 && chapter.TryGetValue("start_time", out start) && double.TryParse(Convert.ToString(start, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out time) && time > .05 && time < preview.Duration) preview.Marks.Add(new ClipMark { Time = time, Kind = ClipMark.FromTitle(GameState.Get(chapter, "tags", "title") as string) }); }
             try { preview.Image = await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-nostdin", "-threads", "1", "-ss", preview.Duration > 2 ? "1" : "0", "-i", clip.Path, "-map", "0:v:0", "-an", "-sn", "-dn", "-frames:v", "1", "-vf", "scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2", "-threads", "1", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1" }, 512 * 1024, token); }
             catch (IOException error) { preview.Error = error.Message; }
             token.ThrowIfCancellationRequested(); return preview;

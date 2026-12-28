@@ -13,7 +13,7 @@ namespace ReplayLite
         public string Container = "mp4", FilenameTemplate = "Replay-{date}_{time}", Codec = "h264", RateControl = "cbr", Resolution = "native", Palette = "mint", Language = "ru";
         public bool CheckUpdatesOnStartup = true, CloseToTray = true, StartMinimized;
         public int FeedbackVolume = 60, FeedbackTone, StorageLimitGb = 50;
-        public bool AutoGame, SeparateTracks, LimitStorage;
+        public bool Highlights, SaveSeries, AutoGame, SeparateTracks, LimitStorage;
         public string GameExecutables = "";
         public KeyBinding MarkHotkey = KeyBinding.DefaultMark;
         internal void LoadPreference(string key, string value)
@@ -30,6 +30,8 @@ namespace ReplayLite
                 case "Palette": if (new[] { "mint", "ocean", "violet", "light" }.Contains(value)) Palette = value; break;
                 case "CheckUpdatesOnStartup": if (bool.TryParse(value, out flag)) CheckUpdatesOnStartup = flag; break;
                 case "AutoGame": if (bool.TryParse(value, out flag)) AutoGame = flag; break;
+                case "Highlights": if (bool.TryParse(value, out flag)) Highlights = flag; break;
+                case "SaveSeries": if (bool.TryParse(value, out flag)) SaveSeries = flag; break;
                 case "SeparateTracks": if (bool.TryParse(value, out flag)) SeparateTracks = flag; break;
                 case "LimitStorage": if (bool.TryParse(value, out flag)) LimitStorage = flag; break;
                 case "StorageLimitGb": if (int.TryParse(value, out number)) StorageLimitGb = Math.Max(1, Math.Min(2000, number)); break;
@@ -46,7 +48,7 @@ namespace ReplayLite
         {
             return new[] { "Container=" + Container, "FilenameTemplate=" + FilenameTemplate, "Codec=" + Codec, "RateControl=" + RateControl, "Resolution=" + Resolution, "Palette=" + Palette, "Language=" + Language,
                 "CheckUpdatesOnStartup=" + CheckUpdatesOnStartup, "CloseToTray=" + CloseToTray, "StartMinimized=" + StartMinimized, "FeedbackVolume=" + FeedbackVolume, "FeedbackTone=" + FeedbackTone,
-                "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key };
+                "Highlights=" + Highlights, "SaveSeries=" + SaveSeries, "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key };
         }
         internal void ValidatePreferences()
         {

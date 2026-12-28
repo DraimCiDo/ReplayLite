@@ -10,7 +10,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace ReplayLite
 {
-    sealed class GameInfo { public int Pid; public string Name; }
+    sealed class GameInfo { public int Pid; public string Name, Path; }
     static class GameCatalog
     {
         static readonly string[] Roots = { @"\steamapps\common\", @"\Epic Games\", @"\Riot Games\", @"\GOG Galaxy\Games\", @"\GOG Games\", @"\XboxGames\", @"\EA Games\", @"\Origin Games\", @"\Ubisoft Game Launcher\games\", @"\Rockstar Games\" };
@@ -71,8 +71,8 @@ namespace ReplayLite
             if (disposed || window == IntPtr.Zero) return;
             uint pid; GetWindowThreadProcessId(window, out pid); string list = extra();
             if (pid == 0 || (pid == lastPid && list == lastExtra)) return; lastPid = (int)pid; lastExtra = list;
-            string name = GameCatalog.Detect(PathOf(pid), list);
-            if (!string.IsNullOrEmpty(name) && Watch((int)pid)) started(new GameInfo { Pid = (int)pid, Name = name });
+            string path = PathOf(pid), name = GameCatalog.Detect(path, list);
+            if (!string.IsNullOrEmpty(name) && Watch((int)pid)) started(new GameInfo { Pid = (int)pid, Name = name, Path = path });
         }
         static string PathOf(uint pid)
         {

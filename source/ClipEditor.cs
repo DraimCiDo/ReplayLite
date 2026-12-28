@@ -54,24 +54,53 @@ namespace ReplayLite
             }
             finally { ClipProcess.Gate.Release(); }
         }
-        internal static string CutPath(string source)
+        internal static string CutPath(string source, string suffix)
         {
-            string stem = Path.Combine(Path.GetDirectoryName(source), Path.GetFileNameWithoutExtension(source) + "-cut"), extension = Path.GetExtension(source), path = stem + extension;
+            string stem = Path.Combine(Path.GetDirectoryName(source), Path.GetFileNameWithoutExtension(source) + suffix), extension = Path.GetExtension(source), path = stem + extension;
             for (int i = 2; File.Exists(path); i++) path = stem + "-" + i.ToString(CultureInfo.InvariantCulture) + extension;
             return path;
         }
-        internal static async Task<string> Cut(ClipEntry clip, double start, double end, CancellationToken token)
+        internal static Task<string> Cut(ClipEntry clip, double start, double end, CancellationToken token)
         {
             if (end - start < .5) throw new ArgumentException(L.T("Выберите фрагмент длиннее половины секунды."));
+            var args = new List<string>(); if (start > 0) args.AddRange(new[] { "-ss", Number(start + .002) });
+            args.AddRange(new[] { "-i", clip.Path, "-t", Number(end - start) }); return Export(clip, "-cut", args, token);
+        }
+        internal static List<double[]> HighlightRanges(IEnumerable<ClipMark> marks, double duration)
+        {
+            var ranges = new List<double[]>();
+            foreach (var mark in marks.Where(item => item.Kind == ClipMark.Kill).OrderBy(item => item.Time)) Append(ranges, Math.Max(0, mark.Time - 8), Math.Min(duration, mark.Time + 3), 2);
+            return ranges;
+        }
+        static void Append(List<double[]> ranges, double start, double end, double gap)
+        { var last = ranges.LastOrDefault(); if (last != null && start <= last[1] + gap) last[1] = Math.Max(last[1], end); else ranges.Add(new[] { start, end }); }
+        internal static async Task<string> Highlights(ClipEntry clip, ClipPreview preview, CancellationToken token)
+        {
+            var ranges = new List<double[]>(); foreach (var range in HighlightRanges(preview.Marks, preview.Duration)) Append(ranges, await KeyframeBefore(clip, range[0], token), range[1], .1);
+            if (ranges.Count == 0) throw new ArgumentException(L.T("В этом повторе нет отмеченных убийств."));
+            string work = clip.Path + ".partial." + Guid.NewGuid().ToString("N"), list = work + ".ffconcat", chapters = work + ".txt"; var lines = new List<string> { "ffconcat version 1.0" }; var marks = new List<ClipMark>(); double offset = 0;
+            foreach (var range in ranges)
+            {
+                lines.Add("file '" + clip.Path.Replace("'", "'\\''") + "'"); if (range[0] > 0) lines.Add("inpoint " + Number(range[0] + .002)); lines.Add("outpoint " + Number(range[1]));
+                foreach (var mark in preview.Marks) if (mark.Time >= range[0] && mark.Time <= range[1]) marks.Add(new ClipMark { Time = mark.Time - range[0] + offset, Kind = mark.Kind }); offset += range[1] - range[0];
+            }
+            try
+            {
+                File.WriteAllLines(list, lines, new UTF8Encoding(false)); File.WriteAllLines(chapters, Recorder.ChapterLines(marks.ToArray(), offset), new UTF8Encoding(false));
+                return await Export(clip, "-highlights", new[] { "-f", "concat", "-safe", "0", "-i", list, "-i", chapters, "-map_chapters", "1" }, token);
+            }
+            finally { foreach (string path in new[] { list, chapters }) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+        static async Task<string> Export(ClipEntry clip, string suffix, IEnumerable<string> input, CancellationToken token)
+        {
             if (!ClipLibrary.SameFile(clip)) throw new IOException(L.T("Клип изменён или удалён. Обновите список."));
             string root = Path.GetPathRoot(clip.Path);
             if (!root.StartsWith(@"\\", StringComparison.Ordinal) && new DriveInfo(root).AvailableFreeSpace < clip.Length + 64L * 1048576) throw new IOException(L.T("Недостаточно места для сохранения фрагмента."));
-            string output = CutPath(clip.Path), partial = output + ".partial." + Guid.NewGuid().ToString("N") + Path.GetExtension(clip.Path);
+            string output = CutPath(clip.Path, suffix), partial = output + ".partial." + Guid.NewGuid().ToString("N") + Path.GetExtension(clip.Path);
             try
             {
                 var args = new List<string> { "-v", "error", "-nostdin", "-n" };
-                if (start > 0) args.AddRange(new[] { "-ss", Number(start + .002) });
-                args.AddRange(new[] { "-i", clip.Path, "-t", Number(end - start), "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero" });
+                args.AddRange(input); args.AddRange(new[] { "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero" });
                 if (Path.GetExtension(clip.Path).Equals(".mp4", StringComparison.OrdinalIgnoreCase)) args.AddRange(new[] { "-movflags", "+faststart" });
                 args.Add(partial); await ClipProcess.Read("ffmpeg.exe", args, 65536, token, 120000);
                 if (!File.Exists(partial) || new FileInfo(partial).Length == 0) throw new IOException(L.T("Не удалось сохранить фрагмент."));
@@ -82,7 +111,7 @@ namespace ReplayLite
     }
     sealed class ClipTimeline : Control
     {
-        double duration = 1, position, start, end = 1; bool editing; int drag; float[] peaks; List<double> marks = new List<double>();
+        double duration = 1, position, start, end = 1; bool editing; int drag; float[] peaks; List<ClipMark> marks = new List<ClipMark>();
         internal event Action<double> SeekCommitted; internal event Action<bool> RangeCommitted;
         internal bool Dragging { get { return drag != 0; } }
         internal double Duration { get { return duration; } set { duration = Math.Max(.001, value); start = 0; end = duration; Invalidate(); } }
@@ -91,7 +120,7 @@ namespace ReplayLite
         internal double End { get { return end; } }
         internal bool Editing { get { return editing; } set { editing = value; Invalidate(); } }
         internal float[] Peaks { get { return peaks; } set { peaks = value; Invalidate(); } }
-        internal List<double> Marks { get { return marks; } set { marks = value ?? new List<double>(); Invalidate(); } }
+        internal List<ClipMark> Marks { get { return marks; } set { marks = value ?? new List<ClipMark>(); Invalidate(); } }
         public ClipTimeline() { Theme.Canvas(this); BackColor = Theme.Background; AccessibleRole = AccessibleRole.Slider; TabStop = true; Cursor = Cursors.Hand; SetStyle(ControlStyles.Selectable | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
         double Clamp(double value) { return Math.Max(0, Math.Min(duration, value)); }
         int Pad { get { return Math.Max(8, Height / 6); } }
@@ -99,7 +128,7 @@ namespace ReplayLite
         double Time(int x) { return Clamp((x - Pad) * duration / Math.Max(1, Width - 2 * Pad)); }
         internal void SetRange(double from, double to) { start = Clamp(from); end = Math.Max(start, Clamp(to)); Invalidate(); }
         internal double? NextMark(double from, bool forward)
-        { var found = forward ? marks.Where(m => m > from + .3) : marks.Where(m => m < from - .8).Reverse(); foreach (double mark in found) return mark; return null; }
+        { var found = forward ? marks.Where(m => m.Time > from + .3) : marks.Where(m => m.Time < from - .8).Reverse(); foreach (var mark in found) return mark.Time; return null; }
         void Drag(int x)
         {
             double time = Time(x), gap = Math.Min(.5, duration);
@@ -141,7 +170,11 @@ namespace ReplayLite
                 using (var veil = new SolidBrush(Color.FromArgb(38, Theme.Accent))) e.Graphics.FillRectangle(veil, from, 2, Math.Max(1, to - from), Height - 4);
                 using (var handle = new SolidBrush(Theme.Accent)) foreach (int x in new[] { from, to }) using (var path = Theme.Round(new RectangleF(x - 4, 1, 8, Height - 2), 3)) e.Graphics.FillPath(handle, path);
             }
-            using (var pin = new SolidBrush(Theme.Blue)) foreach (double mark in marks) { int x = X(mark); e.Graphics.FillPolygon(pin, new[] { new Point(x - 5, 0), new Point(x + 5, 0), new Point(x, 9) }); if (editing) e.Graphics.FillRectangle(pin, x - .5f, 8, 1, Height - 10); }
+            foreach (var mark in marks) using (var pin = new SolidBrush(mark.Kind == ClipMark.Kill ? Theme.Accent : mark.Kind == ClipMark.Death ? Theme.Red : mark.Kind == ClipMark.Assist ? Theme.Muted : Theme.Blue))
+            {
+                int x = X(mark.Time); if (mark.Kind == ClipMark.Death) e.Graphics.FillRectangle(pin, x - 4, 0, 8, 8); else if (mark.Kind == ClipMark.Assist) e.Graphics.FillEllipse(pin, x - 4, 0, 8, 8); else e.Graphics.FillPolygon(pin, new[] { new Point(x - 5, 0), new Point(x + 5, 0), new Point(x, 9) });
+                if (editing) e.Graphics.FillRectangle(pin, x - .5f, 8, 1, Height - 10);
+            }
             using (var line = new SolidBrush(Theme.Text)) if (editing) e.Graphics.FillRectangle(line, head - 1, 0, 2, Height); else e.Graphics.FillEllipse(line, head - 7, middle - 7, 14, 14);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle, Theme.Text, BackColor);
         }

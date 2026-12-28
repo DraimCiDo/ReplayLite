@@ -11,8 +11,9 @@ namespace ReplayLite
         readonly Panel sidebar = new Panel(); readonly ActionButton recordButton = new ActionButton(), markButton = new ActionButton();
         readonly ToggleSwitch autoGame = new ToggleSwitch(); readonly Label gameStatus = new ThemeLabel(), markStatus = new ThemeLabel(), markInfo = new ThemeLabel();
         readonly HotkeyBox markHotkey = new HotkeyBox(); bool markRegistered;
-        TextField gameList; ToggleSwitch limitStorage, separateTracks; RangeBox storageLimit;
+        TextField gameList; ToggleSwitch limitStorage, separateTracks, highlights, saveSeries; RangeBox storageLimit;
         GameWatcher games; string currentGame = ""; bool gameStarted; int handledGame; DateTime gameStopAt = DateTime.MaxValue;
+        GameInfo highlightGame; HighlightSource highlightSource; int highlightPid; string highlightState = ""; readonly KillSeries series = new KillSeries();
         void NavigationButton(ActionButton button, string icon, string text, int y)
         { StyleButton(button, text, sidebar, 12, y, 176, 38, false); button.IconName = icon; button.Menu = true; button.AccessibleName = text; button.Fill = Theme.Card; button.Font = new Font("Segoe UI", 10); }
         void InitializeGamePanels()
@@ -72,9 +73,51 @@ namespace ReplayLite
             int count = recorder == null ? 0 : recorder.MarkCount;
             markStatus.Text = L.T("Сочетание: ") + settings.MarkHotkey + "\n" + L.T("Меток в буфере: ") + count;
         }
+        void SyncHighlights()
+        {
+            string kind = settings.Highlights && highlightGame != null && !closing && !released ? HighlightConfig.Kind(highlightGame.Path) : null; bool active = kind != null && recorder != null;
+            if (highlightSource != null && (!active || highlightPid != highlightGame.Pid)) { highlightSource.Dispose(); highlightSource = null; }
+            if (!active) { highlightState = kind == null ? "" : L.T("Хайлайты начнутся вместе с записью."); return; }
+            if (highlightSource != null) return; int pid = highlightPid = highlightGame.Pid; HighlightSource source = null;
+            Action<string> found = events => { try { BeginInvoke(new Action(delegate { if (source != null && source == highlightSource) ReceiveHighlights(events); })); } catch (InvalidOperationException) { } };
+            try
+            {
+                if (kind == "lol") source = HighlightSource.League(found);
+                else
+                {
+                    string file = HighlightConfig.FileFor(highlightGame.Path); if (file == null) { highlightState = L.T("Папка настроек игры не найдена."); return; }
+                    source = HighlightSource.Listen(HighlightConfig.Ensure(file, kind == "dota"), kind == "dota", found); bool restart = false;
+                    try { using (var process = System.Diagnostics.Process.GetProcessById(pid)) restart = process.StartTime.ToUniversalTime() < File.GetLastWriteTimeUtc(file); } catch (InvalidOperationException) { } catch (ArgumentException) { } catch (System.ComponentModel.Win32Exception) { }
+                    if (restart) { highlightSource = source; highlightState = L.T("Перезапустите игру для хайлайтов."); return; }
+                }
+                highlightSource = source; highlightState = L.T(kind == "dota" ? "Жду данные (-gamestateintegration)." : "Хайлайты: жду данные игры.");
+            }
+            catch (System.Net.Sockets.SocketException) { highlightState = L.T("Хайлайты: порт 27931 занят."); }
+            catch (IOException error) { highlightState = error.Message; } catch (UnauthorizedAccessException error) { highlightState = error.Message; }
+        }
+        void ReceiveHighlights(string events)
+        {
+            highlightState = L.T("Хайлайты включены.");
+            if (recorder != null && !busy && !closing && !recoveryPending) foreach (char kind in events)
+                try { if (recorder.AddMark(kind) && kind == ClipMark.Kill && settings.SaveSeries) series.Add(DateTime.UtcNow); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (Visible) RefreshGamePanel();
+        }
+        void HighlightsChanged()
+        {
+            if (testing) return; bool enabled = settings.Highlights; int request = ++highlightRequest;
+            highlightSetup = highlightSetup.ContinueWith(previous =>
+            {
+                if (request != highlightRequest) return; string message;
+                try { var libraries = HighlightConfig.Libraries(); if (enabled) { int count = HighlightConfig.Install(libraries); message = count == 0 ? L.T("CS2 и Dota 2 не найдены. League of Legends работает без настройки.") : L.T("Настроено игр Steam: ") + count + L.T(". Перезапустите их, если они открыты."); } else { HighlightConfig.Remove(libraries); message = ""; } }
+                catch (Exception error) { message = L.T("Не удалось настроить игру: ") + error.Message; }
+                try { BeginInvoke(new Action(delegate { if (request == highlightRequest && !released) advancedNote.Text = message; })); } catch (InvalidOperationException) { }
+            }, TaskScheduler.Default);
+        }
+        int highlightRequest; Task highlightSetup = Task.FromResult(0);
         void RefreshGamePanel()
         {
-            gameStatus.Text = currentGame.Length == 0 ? L.T("Игра не обнаружена.") : L.T("Игра: ") + currentGame + (gameStarted ? "\n" + L.T("Запись включена автоматически.") : "");
+            SyncHighlights();
+            gameStatus.Text = currentGame.Length == 0 ? L.T("Игра не обнаружена.") : L.T("Игра: ") + currentGame + (highlightState.Length > 0 ? "\n" + highlightState : gameStarted ? "\n" + L.T("Запись включена автоматически.") : "");
             RefreshMarkCount();
         }
         void StartGameWatcher()
@@ -85,15 +128,15 @@ namespace ReplayLite
         bool ShouldStartForGame(GameInfo info) { return settings.AutoGame && recorder == null && !busy && !closing && !updating && !Native.SessionEnding && handledGame != info.Pid; }
         async Task GameStarted(GameInfo info)
         {
-            currentGame = info.Name; gameStopAt = DateTime.MaxValue; if (recorder != null) recorder.Game = currentGame; RefreshGamePanel();
+            currentGame = info.Name; highlightGame = info; gameStopAt = DateTime.MaxValue; if (recorder != null) recorder.Game = currentGame; RefreshGamePanel();
             if (!ShouldStartForGame(info)) return; handledGame = info.Pid;
             monitorRefresh = true; try { RefreshMonitors(); UpdateOptionsSummary(); } finally { monitorRefresh = false; }
             await Toggle(true); gameStarted = recorder != null; RefreshGamePanel();
         }
-        void GameExited(int pid) { handledGame = 0; gameStopAt = DateTime.UtcNow.AddSeconds(60); }
+        void GameExited(int pid) { handledGame = 0; highlightGame = null; gameStopAt = DateTime.UtcNow.AddSeconds(60); RefreshGamePanel(); }
         async Task FinishGame()
         {
-            if (busy || saving || closing) return; gameStopAt = DateTime.MaxValue; currentGame = "";
+            if (busy || saving || closing) return; gameStopAt = DateTime.MaxValue; currentGame = ""; highlightGame = null;
             if (recorder != null) recorder.Game = "";
             if (gameStarted && recorder != null) await Toggle(true); gameStarted = false; RefreshGamePanel();
         }

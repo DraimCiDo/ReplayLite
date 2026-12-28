@@ -358,10 +358,10 @@ namespace ReplayLite
             finally
             {
                 current.Dispose(); recorder = null; Inputs(true); lastAudioSummary = null;
-                gameStarted = false; bufferReady = false; progress.Value = 0; bufferValue.Text = "0:00 / " + ClockTime(SelectedSeconds); diskValue.Text = L.T("0 МБ"); cpuValue.Text = ramValue.Text = "—"; UpdateOptionsSummary();
+                series.Clear(); gameStarted = false; bufferReady = false; progress.Value = 0; bufferValue.Text = "0:00 / " + ClockTime(SelectedSeconds); diskValue.Text = L.T("0 МБ"); cpuValue.Text = ramValue.Text = "—"; UpdateOptionsSummary();
             }
         }
-        async Task SaveReplay()
+        async Task SaveReplay(bool automatic = false)
         {
             if (Native.SessionEnding) return;
             if (recorder == null || busy || saving || closing) return;
@@ -369,9 +369,9 @@ namespace ReplayLite
             if (recorder.NeedsRecovery) { ScheduleRecovery(); return; }
             if (recorder.BufferedSeconds <= 0) { UpdateSaveAvailability(0); SetState(L.T("Накапливаем первые кадры…"), TrayState.Recording); return; }
             saving = true; string game = recorder.Game; SetState(L.T("Сохраняю повтор…"), TrayState.Saving);
-            try { var output = await recorder.SaveAsync(); lastReplay = output; if (!testing) RegisterClip(output, game); RefreshBufferMetrics(); progress.FinishAnimation(); SetState(L.T("Сохранено: ") + Path.GetFileName(output)); if (!testing) { if (settings.SaveNotification) { lastBalloonWasUpdate = false; tray.ShowBalloonTip(3000, L.T("Повтор сохранён"), output, ToolTipIcon.Info); } if (settings.SaveSound) { var feedback = SaveFeedback.PlayAsync(settings.FeedbackTone, settings.FeedbackVolume); } } }
-            catch (Exception e) { ShowError(e.Message); SetState(L.T("Ошибка сохранения"), TrayState.Error); }
-            finally { saving = false; SyncActions(); }
+            try { var current = recorder; var output = await current.SaveAsync(); lastReplay = output; if (!testing) RegisterClip(output, game, current.SavedKills); RefreshBufferMetrics(); progress.FinishAnimation(); SetState(L.T("Сохранено: ") + Path.GetFileName(output)); if (!testing) { if (settings.SaveNotification) { lastBalloonWasUpdate = false; tray.ShowBalloonTip(3000, L.T("Повтор сохранён"), output, ToolTipIcon.Info); } if (settings.SaveSound) { var feedback = SaveFeedback.PlayAsync(settings.FeedbackTone, settings.FeedbackVolume); } } }
+            catch (Exception e) { if (!automatic) ShowError(e.Message); SetState(L.T("Ошибка сохранения"), TrayState.Error); }
+            finally { saving = false; series.Clear(); SyncActions(); }
         }
         async Task RefreshState()
         {
@@ -392,6 +392,7 @@ namespace ReplayLite
                 finally { busy = false; SetState(L.T("Захват остановлен"), TrayState.Error); SyncActions(); }
                 ShowError(message); return;
             }
+            if (DateTime.UtcNow >= series.SaveAt && !saving) { series.Clear(); await SaveReplay(true); if (recorder == null || closing || released) return; }
             // Health monitoring stays active in the tray; hidden UI skips metrics and all painting.
             try { await recorder.CheckImageHealthAsync(updateCancel.Token); }
             catch (OperationCanceledException) { return; }
@@ -506,7 +507,7 @@ namespace ReplayLite
         }
         void ReleaseUi()
         {
-            if (released) return; released = true; if (games != null) { games.Dispose(); games = null; } DisposeLibrary(); L.Changed -= LanguageChanged; updateCancel.Cancel(); updateCancel.Dispose(); timer.Stop(); timer.Dispose(); StopAnimations();
+            if (released) return; released = true; if (games != null) { games.Dispose(); games = null; } if (highlightSource != null) { highlightSource.Dispose(); highlightSource = null; } DisposeLibrary(); L.Changed -= LanguageChanged; updateCancel.Cancel(); updateCancel.Dispose(); timer.Stop(); timer.Dispose(); StopAnimations();
             Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
             Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
             if (IsHandleCreated) { Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); }
@@ -743,6 +744,9 @@ namespace ReplayLite
                 if (save.Enabled != (recorder.BufferedSeconds > 0)) throw new Exception("Save availability did not follow buffer reset.");
                 timeout.Restart(); while (recorder.BufferedSeconds <= 0 && timeout.ElapsedMilliseconds < 6000) await Task.Delay(100);
                 RefreshBufferMetrics(); if (!save.Enabled || !traySave.Enabled) throw new Exception("Saving did not become available after refill.");
+                lastReplay = null; series.SaveAt = DateTime.UtcNow; await RefreshState(); if (lastReplay == null || !File.Exists(lastReplay) || series.SaveAt != DateTime.MaxValue) throw new Exception("Kill streak was not saved.");
+                timeout.Restart(); while (recorder.BufferedSeconds <= 0 && timeout.ElapsedMilliseconds < 6000) await Task.Delay(100);
+                string blocked = Path.Combine(root, "blocked"); File.WriteAllText(blocked, "x"); config.Folder = blocked; lastReplay = null; series.SaveAt = DateTime.UtcNow; await RefreshState(); if (lastReplay != null || saving || !recorder.Running) throw new Exception("Failed streak saving stopped the buffer."); config.Folder = root;
                 try { await process.StandardInput.WriteLineAsync("q"); } catch (IOException) { }
                 if (!await Task.Run(() => process.WaitForExit(5000))) throw new Exception("Fixture process did not stop."); process.WaitForExit();
                 saving = true; await RefreshState(); saving = false;

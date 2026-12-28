@@ -400,3 +400,29 @@ CBR держит примерно постоянный поток данных. 
 Закрыть	Close
 Начало выровнено по ключевому кадру: видео не перекодируется.	The start snaps to a keyframe: the video is not re-encoded.
 Сохраняем фрагмент…	Saving fragment…
+Убийство	Kill
+Смерть	Death
+Помощь	Assist
+Убийства:\u0020	Kills:\u0020
+Смерти:\u0020	Deaths:\u0020
+Помощь:\u0020	Assists:\u0020
+Убийств:\u0020	Kills:\u0020
+Только с хайлайтами	Highlights only
+Собрать хайлайты	Make highlight reel
+Собираем хайлайты…	Making highlight reel…
+В этом повторе нет отмеченных убийств.	This replay has no marked kills.
+Отмечать убийства	Mark kills
+CS2, Dota 2 и League of Legends сами сообщают счёт, картинка и память игр не читаются. Для CS2 и Dota 2 в папку игры добавится небольшой файл; при выключении он удалится. Перезапустите игру после включения. Для Dota 2 добавьте в Steam параметр запуска -gamestateintegration.	CS2, Dota 2 and League of Legends report the score themselves; the picture and game memory are not read. For CS2 and Dota 2 a small file is added to the game folder and removed when you turn this off. Restart the game after turning it on. For Dota 2, add the -gamestateintegration launch option in Steam.
+Сохранять серии	Save kill streaks
+Сохраняет повтор сам через 5 секунд после серии: три убийства за 15 секунд. После сохранения буфер начинается заново.	Saves a replay 5 seconds after a streak: three kills within 15 seconds. The buffer starts over after saving.
+Хайлайты начнутся вместе с записью.	Highlights start with recording.
+Папка настроек игры не найдена.	Game settings folder not found.
+Перезапустите игру для хайлайтов.	Restart the game for highlights.
+Жду данные (-gamestateintegration).	Waiting for data (-gamestateintegration).
+Хайлайты: жду данные игры.	Highlights: waiting for game data.
+Хайлайты: порт 27931 занят.	Highlights: port 27931 is in use.
+Хайлайты включены.	Highlights are on.
+CS2 и Dota 2 не найдены. League of Legends работает без настройки.	CS2 and Dota 2 not found. League of Legends needs no setup.
+Настроено игр Steam:\u0020	Steam games set up:\u0020
+. Перезапустите их, если они открыты.	. Restart them if they are open.
+Не удалось настроить игру:\u0020	Could not set up the game:\u0020

@@ -202,7 +202,7 @@ namespace ReplayLite
         readonly List<Segment> retainedSegments = new List<Segment>();
         readonly Func<List<string>, string, Action<string>, Process> captureLauncher;
         readonly Func<string, long> availableSpace;
-        readonly List<double> marks = new List<double>();
+        readonly List<ClipMark> marks = new List<ClipMark>(); internal int SavedKills { get; private set; }
         double savedEnd;
         public volatile string Game = "";
         int nextSegmentNumber;
@@ -461,11 +461,12 @@ namespace ReplayLite
             // Maintain retries these files; the open segment and newer footage are never deleted.
             try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
-        internal static string[] ChapterLines(double[] times, double length)
+        internal static string[] ChapterLines(ClipMark[] marks, double length)
         {
             var lines = new List<string> { ";FFMETADATA1" }; Func<double, string> ms = value => ((long)Math.Round(value * 1000)).ToString(CultureInfo.InvariantCulture);
-            for (int i = -1; i < times.Length; i++)
-                lines.AddRange(new[] { "[CHAPTER]", "TIMEBASE=1/1000", "START=" + (i < 0 ? "0" : ms(times[i])), "END=" + ms(i + 1 < times.Length ? times[i + 1] : length), "title=" + (i < 0 ? L.T("Начало") : L.T("Метка ") + (i + 1).ToString(CultureInfo.InvariantCulture)) });
+            int manual = 0;
+            for (int i = -1; i < marks.Length; i++)
+                lines.AddRange(new[] { "[CHAPTER]", "TIMEBASE=1/1000", "START=" + (i < 0 ? "0" : ms(marks[i].Time)), "END=" + ms(i + 1 < marks.Length ? marks[i + 1].Time : length), "title=" + (i < 0 ? L.T("Начало") : ClipMark.Title(marks[i].Kind) ?? L.T("Метка ") + (++manual).ToString(CultureInfo.InvariantCulture)) });
             return lines.ToArray();
         }
         string[] TrackTitles()
@@ -473,25 +474,25 @@ namespace ReplayLite
             if (Config.Audio != "both" || !Config.SeparateTracks) return new string[0];
             var titles = new[] { "Mix", "System", "Microphone" }; return Enumerable.Range(0, 3).SelectMany(i => new[] { "-metadata:s:a:" + i, "title=" + titles[i], "-metadata:s:a:" + i, "handler_name=" + titles[i] }).ToArray();
         }
-        internal int MarkCount { get { lock (gate) { if (marks.Count == 0) return 0; var segments = ReadSegments(); double begin = segments.Count == 0 ? savedEnd : segments[0].Start; return marks.Count(m => m >= begin); } } }
-        internal bool AddMark()
+        internal int MarkCount { get { lock (gate) { if (marks.Count == 0) return 0; var segments = ReadSegments(); double begin = segments.Count == 0 ? savedEnd : segments[0].Start; return marks.Count(m => m.Time >= begin); } } }
+        internal bool AddMark(char kind = ClipMark.Manual)
         {
             lock (gate)
             {
                 if (!Running || recovering || NeedsRecovery || Failure != null) return false;
                 var segments = ReadSegments(); double end = segments.Count == 0 ? Math.Max(savedEnd, timestampOffset) : segments.Last().End, begin = segments.Count == 0 ? end : segments[0].Start;
-                marks.RemoveAll(m => m < begin); if (marks.Count >= 100) marks.RemoveAt(0);
+                marks.RemoveAll(m => m.Time < begin); if (marks.Count >= 100) marks.RemoveAt(0);
                 string completed = segments.Count == 0 ? savedLastSegment : segments.Last().Name;
                 string open = Directory.GetFiles(session, "s*" + SegmentExtension).Select(Path.GetFileName).Where(name => completed == null || string.CompareOrdinal(name, completed) > 0).OrderBy(name => name, StringComparer.Ordinal).LastOrDefault();
                 double elapsed = open == null ? 0 : (DateTime.UtcNow - File.GetCreationTimeUtc(Path.Combine(session, open))).TotalSeconds;
-                marks.Add(end + Math.Max(0, Math.Min(4, elapsed))); return true;
+                double time = end + Math.Max(0, Math.Min(4, elapsed)); if (marks.Count > 0) time = Math.Max(time, marks[marks.Count - 1].Time + .05); marks.Add(new ClipMark { Time = time, Kind = kind }); return true;
             }
         }
         public async Task<string> SaveAsync()
         {
             if (!await saver.WaitAsync(0)) throw new InvalidOperationException(L.T("Предыдущий повтор ещё сохраняется."));
             string snapshot = null, output = null, partial = null, game = Game;
-            string exportedLast = null; double exportedEnd = 0; bool chapters;
+            string exportedLast = null; double exportedEnd = 0; int kills; bool chapters;
             try
             {
                 if (!Running) throw new InvalidOperationException(L.T("Сначала включи буфер."));
@@ -521,7 +522,7 @@ namespace ReplayLite
                         list.Add("duration " + (segment.End - segment.Start).ToString("0.000000", CultureInfo.InvariantCulture));
                     }
                     File.WriteAllLines(Path.Combine(snapshot, "list.ffconcat"), list, new UTF8Encoding(false));
-                    double begin = selected[0].Start; var times = marks.Where(m => m > begin + .05 && m < end).Select(m => m - begin).OrderBy(m => m).ToArray(); chapters = times.Length > 0;
+                    double begin = selected[0].Start; var times = marks.Where(m => m.Time > begin + .05 && m.Time < end).Select(m => new ClipMark { Time = m.Time - begin, Kind = m.Kind }).OrderBy(m => m.Time).ToArray(); chapters = times.Length > 0; kills = ClipMark.Kills(times, 0, end - begin);
                     if (chapters) File.WriteAllLines(Path.Combine(snapshot, "chapters.txt"), ChapterLines(times, end - begin), new UTF8Encoding(false));
                 }
                 output = Config.ClipPath(DateTime.Now, game);
@@ -535,7 +536,7 @@ namespace ReplayLite
                 File.Move(partial, output);
                 lock (gate)
                 {
-                    savedLastSegment = exportedLast; savedEnd = exportedEnd; marks.RemoveAll(m => m < exportedEnd);
+                    savedLastSegment = exportedLast; savedEnd = exportedEnd; SavedKills = kills; marks.RemoveAll(m => m.Time < exportedEnd);
                     // Commit the boundary only after the MP4 has its final name. Keep anything captured during export.
                     try
                     {
@@ -603,7 +604,7 @@ namespace ReplayLite
             lock (gate)
             {
                 foreach (var segment in retainedSegments) TryDeleteConsumed(Path.Combine(session, segment.Name));
-                retainedSegments.Clear(); marks.RemoveAll(m => m < timestampOffset); retainedVideoFormat = null; BufferResetOnRecovery = true;
+                retainedSegments.Clear(); marks.RemoveAll(m => m.Time < timestampOffset); retainedVideoFormat = null; BufferResetOnRecovery = true;
             }
         }
         async Task<string> ProbeVideoFormatAsync(string path, CancellationToken token)

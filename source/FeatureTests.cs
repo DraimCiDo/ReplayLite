@@ -34,10 +34,10 @@ namespace ReplayLite
         }
         internal static void Preferences(StringBuilder report, string file)
         {
-            var saved = new Settings { AutoGame = true, SeparateTracks = true, LimitStorage = true, StorageLimitGb = 75, GameExecutables = "a.exe; b.exe", MarkHotkey = new KeyBinding(2, Keys.F7) }; saved.SaveToFile(file); var loaded = Settings.LoadFromFile(file);
-            Check(loaded.AutoGame && loaded.SeparateTracks && loaded.LimitStorage && loaded.StorageLimitGb == 75 && loaded.GameExecutables == "a.exe; b.exe" && loaded.MarkHotkey.Same(saved.MarkHotkey), "0.5 preferences failed round-trip.");
+            var saved = new Settings { Highlights = true, SaveSeries = true, AutoGame = true, SeparateTracks = true, LimitStorage = true, StorageLimitGb = 75, GameExecutables = "a.exe; b.exe", MarkHotkey = new KeyBinding(2, Keys.F7) }; saved.SaveToFile(file); var loaded = Settings.LoadFromFile(file);
+            Check(loaded.Highlights && loaded.SaveSeries && loaded.AutoGame && loaded.SeparateTracks && loaded.LimitStorage && loaded.StorageLimitGb == 75 && loaded.GameExecutables == "a.exe; b.exe" && loaded.MarkHotkey.Same(saved.MarkHotkey), "0.5 preferences failed round-trip.");
             File.WriteAllText(file, "Seconds=120\nStorageLimitGb=-4\nMarkKey=0\n"); loaded = Settings.LoadFromFile(file);
-            Check(!loaded.AutoGame && !loaded.SeparateTracks && !loaded.LimitStorage && loaded.StorageLimitGb == 1 && loaded.GameExecutables == "" && loaded.MarkHotkey.Same(KeyBinding.DefaultMark), "0.4 settings do not migrate to safe defaults.");
+            Check(!loaded.Highlights && !loaded.SaveSeries && !loaded.AutoGame && !loaded.SeparateTracks && !loaded.LimitStorage && loaded.StorageLimitGb == 1 && loaded.GameExecutables == "" && loaded.MarkHotkey.Same(KeyBinding.DefaultMark), "0.4 settings do not migrate to safe defaults.");
             report.AppendLine("NEW_PREFERENCES_ROUNDTRIP_AND_SAFE_MIGRATION: PASS");
         }
         static ClipEntry Entry(string path) { var info = new FileInfo(path); return new ClipEntry { Path = info.FullName, Name = info.Name, Length = info.Length, Modified = info.LastWriteTimeUtc }; }
@@ -45,10 +45,10 @@ namespace ReplayLite
         {
             Directory.CreateDirectory(root); string file = Path.Combine(root, "data", "clips.tsv"); var index = new ClipIndex(file);
             var paths = new[] { "a", "b", "c", "foreign", "changed" }.Select(name => Path.Combine(root, name + ".mp4")).ToArray(); foreach (string path in paths) File.WriteAllBytes(path, new byte[1000]);
-            index.Register(paths[4], ""); File.WriteAllBytes(paths[4], new byte[1001]); foreach (string path in paths.Take(3)) { index.Register(path, "Игра\t1"); Thread.Sleep(20); }
+            index.Register(paths[4], ""); File.WriteAllBytes(paths[4], new byte[1001]); foreach (string path in paths.Take(3)) { index.Register(path, "Игра\t1", path == paths[1] ? 4 : 0); Thread.Sleep(20); }
             index.SetFavorite(Entry(paths[0]), true); var clips = paths.Select(Entry).ToList(); new ClipIndex(file).Apply(clips);
             Check(clips[0].Favorite && !clips[1].Favorite && clips[1].Game == "Игра 1" && clips[3].Game == "" && clips[4].Game == "", "Clip index did not persist.");
-            Check(ClipLibrary.Filter(clips, "игра b", null, false, 0).Single() == clips[1] && ClipLibrary.Filter(clips, "", "Игра 1", true, 0).Single() == clips[0] && ClipLibrary.Filter(clips, "zzz", null, false, 0).Count == 0 && ClipLibrary.Filter(clips, "", null, false, 3)[0] == clips[0] && ClipLibrary.Filter(clips, "", null, false, 2)[0] == clips[4], "Library filter or sort failed.");
+            Check(ClipLibrary.Filter(clips, "игра b", null, false, 0).Single() == clips[1] && ClipLibrary.Filter(clips, "", "Игра 1", true, 0).Single() == clips[0] && ClipLibrary.Filter(clips, "zzz", null, false, 0).Count == 0 && ClipLibrary.Filter(clips, "", null, false, 0, true).Single() == clips[1] && clips[1].Kills == 4 && ClipLibrary.Filter(clips, "", null, false, 3)[0] == clips[0] && ClipLibrary.Filter(clips, "", null, false, 2)[0] == clips[4], "Library filter or sort failed.");
             Check(index.Enforce(3000, paths[2]).Count == 0 && index.Enforce(2000, paths[2]).Single() == paths[1] && !File.Exists(paths[1]), "Storage limit did not remove the oldest owned replay.");
             Check(index.Enforce(1, paths[2]).Count == 0 && new[] { 0, 2, 3, 4 }.All(i => File.Exists(paths[i])), "Storage limit removed a favourite, latest, foreign or changed file.");
             Check(Throws<IOException>(() => index.Rename(Entry(paths[0]), "c")) && Throws<ArgumentException>(() => index.Rename(Entry(paths[0]), "../c")) && Throws<ArgumentException>(() => index.Rename(Entry(paths[0]), "NUL")) && File.Exists(paths[0]) && new FileInfo(paths[2]).Length == 1000, "Unsafe rename changed files.");
@@ -58,25 +58,42 @@ namespace ReplayLite
         }
         internal static async Task Editing(StringBuilder report, string root)
         {
-            Directory.CreateDirectory(root); string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(new[] { 1.5, 5.5 }, 8), new UTF8Encoding(false));
+            Directory.CreateDirectory(root); string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(HighlightTests.Marks("mk", 1.5, 5.5), 8), new UTF8Encoding(false));
             foreach (string extension in new[] { ".mp4", ".mkv" })
             {
                 string source = Path.Combine(root, "Монтаж с пробелом" + extension);
                 await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-i", meta, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map_chapters", "2", "-t", "8", "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-g", "60", "-c:a", "aac", source }, 1024, CancellationToken.None, 20000);
                 var clip = Entry(source); string before = Hash(source); var preview = await ClipLibrary.Preview(clip, CancellationToken.None);
-                Check(preview.Marks.Count == 2 && Math.Abs(preview.Marks[0] - 1.5) < .05 && Math.Abs(preview.Marks[1] - 5.5) < .05, "Chapters are not readable marks: " + extension);
+                Check(preview.Marks.Count == 2 && Math.Abs(preview.Marks[0].Time - 1.5) < .05 && Math.Abs(preview.Marks[1].Time - 5.5) < .05 && preview.Marks[0].Kind == ClipMark.Manual && preview.Marks[1].Kind == ClipMark.Kill, "Chapters are not readable marks: " + extension);
                 double key = await ClipTools.KeyframeBefore(clip, 5.3, CancellationToken.None); Check(Math.Abs(key - 4) < .1 && await ClipTools.KeyframeBefore(clip, 0, CancellationToken.None) == 0, "Wrong keyframe: " + key);
                 var peaks = await ClipTools.Waveform(clip, preview.Duration, 360, CancellationToken.None); Check(peaks.Length == 360 && peaks.Skip(10).Take(330).All(peak => peak > .05f), "Waveform is not real audio.");
                 string cut = await ClipTools.Cut(clip, key, 7, CancellationToken.None); var result = await ClipLibrary.Preview(Entry(cut), CancellationToken.None);
-                Check(Math.Abs(result.Duration - 3) < .2 && result.HasAudio && result.Marks.Any(mark => Math.Abs(mark - 1.5) < .1), "Fragment is wrong: " + extension + " " + result.Duration + " / " + string.Join(";", result.Marks));
+                Check(Math.Abs(result.Duration - 3) < .2 && result.HasAudio && result.Marks.Any(mark => Math.Abs(mark.Time - 1.5) < .1 && mark.Kind == ClipMark.Kill), "Fragment is wrong: " + extension + " " + result.Duration + " / " + string.Join(";", result.Marks.Select(mark => mark.Time)));
                 await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-xerror", "-i", cut, "-map", "0:v:0", "-map", "0:a:1", "-f", "null", "-" }, 1024, CancellationToken.None, 20000);
                 string again = await ClipTools.Cut(clip, 0, 2, CancellationToken.None); Check(again != cut && File.Exists(cut), "Second fragment overwrote the first.");
                 using (var cancel = new CancellationTokenSource()) { cancel.Cancel(); Check(await ThrowsAsync<OperationCanceledException>(() => ClipTools.Cut(clip, 0, 3, cancel.Token)), "Fragment export ignores cancellation."); }
                 Check(await ThrowsAsync<ArgumentException>(() => ClipTools.Cut(clip, 1, 1.2, CancellationToken.None)) && Hash(source) == before, "Fragment export changed its source.");
             }
+            await Reel(report, Path.Combine(root, "Хайлайты"));
             string broken = Path.Combine(root, "broken.mp4"); File.WriteAllText(broken, "not a video"); Check(await ThrowsAsync<IOException>(() => ClipTools.Cut(Entry(broken), 0, 3, CancellationToken.None)), "Broken video was exported.");
             Check(Directory.GetFiles(root, "*.partial.*").Length == 0 && Directory.GetFiles(root).Length == 8, "Fragment export left temporary files.");
             report.AppendLine("LOSSLESS_CUT_MP4_MKV_KEYFRAME_CHAPTERS_WAVEFORM_CANCEL_ERROR_SOURCE_UNCHANGED: PASS");
+        }
+        static async Task Reel(StringBuilder report, string root)
+        {
+            Directory.CreateDirectory(root); string meta = Path.Combine(root, "chapters.txt"); string language = L.Language; L.SetLanguage("en"); try { File.WriteAllLines(meta, Recorder.ChapterLines(HighlightTests.Marks("akdmkk", 3, 12, 13, 25, 40, 42), 60), new UTF8Encoding(false)); } finally { L.SetLanguage(language); }
+            Check(ClipTools.HighlightRanges(HighlightTests.Marks("kk", 2, 59), 60).Select(range => range[0] + "-" + range[1]).SequenceEqual(new[] { "0-5", "51-60" }), "Highlight range leaves the clip.");
+            foreach (string extension in new[] { ".mp4", ".mkv" })
+            {
+                string source = Path.Combine(root, "Матч's 'финал'" + extension);
+                await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-i", meta, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map_chapters", "2", "-t", "60", "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-g", "60", "-c:a", "aac", source }, 1024, CancellationToken.None, 30000);
+                var clip = Entry(source); string before = Hash(source); var preview = await ClipLibrary.Preview(clip, CancellationToken.None); string output = await ClipTools.Highlights(clip, preview, CancellationToken.None); var result = await ClipLibrary.Preview(Entry(output), CancellationToken.None);
+                Check(string.Concat(result.Marks.Select(mark => mark.Kind)) == "kdkk" && result.HasAudio && Math.Abs(result.Duration - 24) < .3 && result.Marks.Select(mark => mark.Time).Zip(new[] { 8.0, 9, 19, 21 }, (actual, expected) => Math.Abs(actual - expected)).All(error => error < .15), "Highlight reel is wrong: " + extension + " " + result.Duration + " / " + string.Join(";", result.Marks.Select(mark => mark.Kind + ":" + mark.Time)));
+                await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-xerror", "-i", output, "-map", "0:v:0", "-map", "0:a:1", "-f", "null", "-" }, 1024, CancellationToken.None, 20000);
+                using (var cancel = new CancellationTokenSource()) { cancel.Cancel(); Check(await ThrowsAsync<OperationCanceledException>(() => ClipTools.Highlights(clip, preview, cancel.Token)), "Highlight reel ignores cancellation."); }
+                Check(Hash(source) == before && await ThrowsAsync<ArgumentException>(() => ClipTools.Highlights(clip, new ClipPreview { Duration = 60 }, CancellationToken.None)), "Highlight reel changed its source.");
+            }
+            Check(Directory.GetFiles(root).Length == 5, "Highlight reel left temporary files."); report.AppendLine("HIGHLIGHT_REEL_MP4_MKV_RANGES_MARK_KINDS_BOTH_LANGUAGES_AUDIO_CANCEL: PASS");
         }
         static string Hash(string path) { using (var hash = System.Security.Cryptography.SHA256.Create()) using (var input = File.OpenRead(path)) return BitConverter.ToString(hash.ComputeHash(input)); }
         internal static async Task Recording(StringBuilder report, string root)
@@ -95,11 +112,11 @@ namespace ReplayLite
                 try
                 {
                     Check(!recorder.AddMark(), "Stopped recorder accepted a mark."); await recorder.StartAsync();
-                    double buffered = recorder.BufferedSeconds; Check(recorder.AddMark(), "Mark was rejected."); await Task.Delay(1000); Check(recorder.AddMark() && recorder.MarkCount == 2, "Second mark was rejected.");
+                    double buffered = recorder.BufferedSeconds; Check(recorder.AddMark(), "Mark was rejected."); await Task.Delay(1000); Check(recorder.AddMark(ClipMark.Kill) && recorder.MarkCount == 2, "Second mark was rejected.");
                     string invalid = Path.Combine(root, "blocked"); File.WriteAllText(invalid, "sentinel"); settings.Folder = invalid; Check(await ThrowsAsync<IOException>(() => recorder.SaveAsync()), "Invalid output accepted."); settings.Folder = root;
                     Check(recorder.MarkCount == 2, "Failed export lost marks."); string first = await recorder.SaveAsync(); Check(recorder.MarkCount == 0 && Path.GetFileName(first).StartsWith("Тестовая игра-", StringComparison.Ordinal), "Saved marks were retained or game name lost.");
                     var preview = await ClipLibrary.Preview(Entry(first), CancellationToken.None);
-                    Check(preview.Marks.Count == 2 && preview.Marks[0] > buffered - .2 && preview.Marks[0] < buffered + 4.2 && Math.Abs(preview.Marks[1] - preview.Marks[0] - 1) < .7, "Marks have wrong times: " + string.Join(";", preview.Marks) + " from " + buffered);
+                    Check(preview.Marks.Count == 2 && preview.Marks[1].Kind == ClipMark.Kill && recorder.SavedKills == 1 && preview.Marks[0].Time > buffered - .2 && preview.Marks[0].Time < buffered + 4.2 && Math.Abs(preview.Marks[1].Time - preview.Marks[0].Time - 1) < .7, "Marks have wrong times: " + string.Join(";", preview.Marks.Select(mark => mark.Time)) + " from " + buffered);
                     string tracks = Encoding.UTF8.GetString(await ClipProcess.Read("ffprobe.exe", new[] { "-v", "error", "-select_streams", "a", "-show_entries", "stream_tags=handler_name", "-of", "csv=p=0", first }, 4096, CancellationToken.None));
                     Check(string.Join(",", tracks.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) == "Mix,System,Microphone", "Separate tracks are missing: " + tracks);
                     preview = await ClipLibrary.Preview(Entry(await recorder.SaveAsync()), CancellationToken.None); Check(preview.Marks.Count == 0 && preview.HasAudio, "Old marks leaked into the next clip.");
@@ -119,13 +136,14 @@ namespace ReplayLite
             string file = Path.Combine(Settings.Home, "settings.txt"); bool existed = File.Exists(file); byte[] stored = existed ? File.ReadAllBytes(file) : null; var original = settings.MarkHotkey;
             try
             {
+                await HighlightTests.Sources(report); await HighlightTests.League(report); HighlightTests.Config(report, Path.Combine(home, "highlights")); await VerifyHighlightsForTest(report, home);
                 ShowSettings(true); SelectSettingsTab(4); markHotkey.BeginCapture(); if (!markHotkey.CaptureHookActive || markHotkey.Propose(settings.Hotkey) || !settings.MarkHotkey.Same(original)) throw new Exception("Mark shortcut accepted the save shortcut.");
                 CancelHotkeyCapture(); if (markHotkey.CaptureHookActive) throw new Exception("Mark shortcut left a keyboard hook."); markHotkey.BeginCapture();
                 if (!markHotkey.Propose(new KeyBinding(6, Keys.F7)) || !Settings.Load().MarkHotkey.Same(new KeyBinding(6, Keys.F7)) || !markStatus.Text.Contains("F7")) throw new Exception("Mark shortcut did not persist.");
                 if (TryChangeHotkey(settings.MarkHotkey)) throw new Exception("Save shortcut accepted the mark shortcut.");
                 SelectSettingsTab(0); gameList.Text = "bad|name.exe"; SaveGameList(); if (settings.GameExecutables != "") throw new Exception("Invalid game list was applied."); gameList.Text = "MyGame.exe"; SaveGameList(); if (settings.GameExecutables != "MyGame.exe") throw new Exception("Game list was not applied."); gameList.Text = ""; SaveGameList();
                 systemEnabled.Checked = microphoneEnabled.Checked = separateTracks.Checked = true; limitStorage.Checked = true; storageLimit.EditForTest(75); if (!settings.SeparateTracks || !settings.LimitStorage || settings.StorageLimitGb != 75 || !storageLimit.Enabled) throw new Exception("New switches did not apply.");
-                microphoneEnabled.Checked = false; if (separateTracks.Enabled) throw new Exception("Separate tracks offered for one source."); microphoneEnabled.Checked = true; separateTracks.Checked = limitStorage.Checked = false; if (storageLimit.Enabled) throw new Exception("Disabled storage limit stays editable."); storageLimit.EditForTest(50);
+                microphoneEnabled.Checked = false; if (saveSeries.Enabled) throw new Exception("Streaks offered without highlights."); highlights.Checked = saveSeries.Checked = true; if (!saveSeries.Enabled || !settings.Highlights || !settings.SaveSeries) throw new Exception("Highlight switches did not apply."); highlights.Checked = saveSeries.Checked = false; if (separateTracks.Enabled) throw new Exception("Separate tracks offered for one source."); microphoneEnabled.Checked = true; separateTracks.Checked = limitStorage.Checked = false; if (storageLimit.Enabled) throw new Exception("Disabled storage limit stays editable."); storageLimit.EditForTest(50);
             }
             finally { CancelHotkeyCapture(); settings.MarkHotkey = original; RegisterMarkHotkey(); if (existed) File.WriteAllBytes(file, stored); else if (File.Exists(file)) File.Delete(file); }
             using (var policy = new MainForm(true, true))
@@ -154,7 +172,7 @@ namespace ReplayLite
         {
             await player.SetEditing(true); if (!player.Editing || !player.HasWaveform || player.IsPlaying) throw new Exception("Editor did not load the waveform."); VerifyControlBoundsForTest(player);
             await player.SelectRange(1, 2.5); if (player.SelectionStart != 0 || Math.Abs(player.SelectionEnd - 2.5) > .01) throw new Exception("Selection was not aligned to a keyframe.");
-            string cut = await player.SaveCut(); if (cut == null || !File.Exists(cut) || ClipProcess.Active != 0) throw new Exception("Editor did not save the fragment."); await player.SetEditing(false); if (player.Editing) throw new Exception("Editor did not close.");
+            string cut = await player.SaveCut(); if (cut == null || !File.Exists(cut) || ClipProcess.Active != 0) throw new Exception("Editor did not save the fragment."); await player.SetEditing(false); if (player.Editing || await player.SaveHighlights() != null) throw new Exception("Editor did not close or built an empty reel.");
             await Until(() => { string index = Path.Combine(Path.GetDirectoryName(settings.Folder), "index", "clips.tsv"); return File.Exists(index) && File.ReadAllText(index).Contains(Path.GetFullPath(cut)); }, 3000, "Fragment was not added to the index.");
             report.AppendLine("EDITOR_WAVEFORM_KEYFRAME_SELECTION_SAVE_AND_INDEX: PASS");
         }
@@ -171,12 +189,12 @@ namespace ReplayLite
             try
             {
                 var sources = new[] { "gradients=s=640x360:r=30:type=spiral:speed=.02:c0=0x10243a:c1=0x5bd4b0:c2=0x2a6f97:n=3", "gradients=s=640x360:r=30:c0=0x123a5a:c1=0x5bd4b0:x0=0:y0=0:x1=640:y1=360", "gradients=s=640x360:r=30:type=radial:speed=.02:c0=0xf2b880:c1=0x2b2140:n=2", "gradients=s=640x360:r=30:c0=0x3b1f5e:c1=0xe38b6d:x0=0:y0=360:x1=640:y1=0", "life=s=160x90:r=30:mold=10:life_color=0x5bd4b0:death_color=0x14202b,scale=640:360:flags=neighbor", "gradients=s=640x360:r=30:c0=0x0d2b45:c1=0x8d697a:x0=640:y0=0:x1=0:y1=360" };
-                var names = new[] { "Аркада", "Гонки", "Аркада", "Стратегия", "Гонки", "Стратегия" }; string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(new[] { 3.0, 7.5 }, 12), new UTF8Encoding(false));
+                var names = new[] { "Аркада", "Гонки", "Аркада", "Стратегия", "Гонки", "Стратегия" }; string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(HighlightTests.Marks("mkkda", 1.2, 4.2, 5.6, 7.4, 9.5), 12), new UTF8Encoding(false));
                 for (int i = 0; i < sources.Length; i++)
                 {
                     string path = Path.Combine(videos, names[i] + "-2026-12-28_18-0" + i + ".mp4");
                     await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-f", "lavfi", "-i", sources[i], "-f", "lavfi", "-i", "aevalsrc='0.7*sin(700*t)*abs(sin(1.7*t)*sin(0.6*t))':s=48000", "-i", meta, "-map_chapters", "2", "-t", "12", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", path }, 1024, CancellationToken.None, 60000);
-                    clipIndex.Register(path, names[i]);
+                    clipIndex.Register(path, names[i], i % 3 == 0 ? 2 : 0);
                 }
                 foreach (string language in new[] { "ru", "en" })
                 {

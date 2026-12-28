@@ -78,6 +78,10 @@ namespace ReplayLite
             var addGame = new ActionButton(); StyleButton(addGame, L.T("Добавить"), capture, 548, 286, 110, 34, false); addGame.Click += delegate { PickGame(); };
             gameList.Leave += delegate { SaveGameList(); }; gameList.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { SaveGameList(); e.SuppressKeyPress = true; } };
 
+            highlights = new ToggleSwitch { Checked = settings.Highlights }; saveSeries = new ToggleSwitch { Checked = settings.SaveSeries };
+            AdvancedToggle(capture, highlights, L.T("Отмечать убийства"), 0, 340, L.T("CS2, Dota 2 и League of Legends сами сообщают счёт, картинка и память игр не читаются. Для CS2 и Dota 2 в папку игры добавится небольшой файл; при выключении он удалится. Перезапустите игру после включения. Для Dota 2 добавьте в Steam параметр запуска -gamestateintegration."));
+            AdvancedToggle(capture, saveSeries, L.T("Сохранять серии"), 344, 340, L.T("Сохраняет повтор сам через 5 секунд после серии: три убийства за 15 секунд. После сохранения буфер начинается заново."));
+
             var output = advancedGroups[1]; outputFolder = new PathDisplay();
             HelpLabel(output, L.T("Папка клипов"), 0, 0, L.T("Сюда сохраняются готовые клипы по кнопке или горячей клавише. Временный буфер хранится отдельно.")); outputFolder.SetBounds(0, 20, 536, 34); output.Controls.Add(outputFolder);
             StyleButton(browse, L.T("Выбрать"), output, 548, 20, 110, 34, false); folder.TextChanged += delegate { outputFolder.Text = folder.Text; Tip(outputFolder, folder.Text); }; outputFolder.Text = folder.Text; Tip(outputFolder, folder.Text);
@@ -136,7 +140,7 @@ namespace ReplayLite
             RefreshAudioChoices(); RefreshBufferFolder(); PreviewFilename(); UpdateScalingWarning();
             foreach (var select in new[] { microphoneDevice, containerChoice, codecChoice, resolutionChoice, controlChoice, themeChoice, toneChoice, languageChoice }) select.SelectedIndexChanged += AdvancedChanged;
             foreach (var range in new[] { systemVolume, microphoneVolume, freeSpace, feedbackVolume, storageLimit }) range.ValueCommitted += AdvancedChanged;
-            foreach (var toggle in new[] { cursorCapture, stopLowSpace, saveNotice, saveSound, systemEnabled, microphoneEnabled, checkUpdates, closeTray, minimized, separateTracks }) toggle.CheckedChanged += AdvancedChanged;
+            foreach (var toggle in new[] { cursorCapture, stopLowSpace, saveNotice, saveSound, systemEnabled, microphoneEnabled, checkUpdates, closeTray, minimized, separateTracks, highlights, saveSeries }) toggle.CheckedChanged += AdvancedChanged;
             limitStorage.CheckedChanged += LimitStorageChanged;
             advancedScroll.AttachWheelHandlers(); advancedSync = false; SelectSettingsTab(0); AdvancedInputs(recorder == null && !busy);
         }
@@ -183,7 +187,7 @@ namespace ReplayLite
             for (int i = 0; i < 4; i++) advancedGroups[i].Enabled = enabled;
             advancedReset.Enabled = enabled; freeSpace.Enabled = enabled && stopLowSpace.Checked;
             systemVolume.Enabled = enabled && systemEnabled.Checked; microphoneDevice.Enabled = microphoneVolume.Enabled = enabled && microphoneEnabled.Checked;
-            storageLimit.Enabled = enabled && limitStorage.Checked; separateTracks.Enabled = enabled && systemEnabled.Checked && microphoneEnabled.Checked;
+            storageLimit.Enabled = enabled && limitStorage.Checked; saveSeries.Enabled = enabled && highlights.Checked; separateTracks.Enabled = enabled && systemEnabled.Checked && microphoneEnabled.Checked;
             advancedNote.Text = enabled ? "" : L.T("Для изменения записи остановите буфер"); advancedNote.ForeColor = Theme.Muted;
         }
         void AdvancedChanged(object sender, EventArgs e)
@@ -194,7 +198,7 @@ namespace ReplayLite
             if (capture)
             {
                 settings.SystemDevice = ""; settings.MicrophoneDevice = ((AudioChoice)microphoneDevice.Items[microphoneDevice.SelectedIndex]).Id;
-                settings.SystemVolume = systemVolume.Value; settings.MicrophoneVolume = microphoneVolume.Value; settings.FreeSpaceMb = freeSpace.Value; settings.StopWhenLowSpace = stopLowSpace.Checked; settings.CaptureCursor = cursorCapture.Checked; settings.SeparateTracks = separateTracks.Checked; settings.LimitStorage = limitStorage.Checked; settings.StorageLimitGb = storageLimit.Value;
+                settings.SystemVolume = systemVolume.Value; settings.MicrophoneVolume = microphoneVolume.Value; settings.FreeSpaceMb = freeSpace.Value; settings.StopWhenLowSpace = stopLowSpace.Checked; settings.CaptureCursor = cursorCapture.Checked; settings.SeparateTracks = separateTracks.Checked; settings.LimitStorage = limitStorage.Checked; bool marksChanged = settings.Highlights != highlights.Checked; settings.Highlights = highlights.Checked; if (marksChanged) HighlightsChanged(); settings.SaveSeries = saveSeries.Checked; settings.StorageLimitGb = storageLimit.Value;
                 settings.Container = containerChoice.SelectedIndex == 1 ? "mkv" : "mp4"; settings.Codec = new[] { "h264", "hevc", "av1" }[codecChoice.SelectedIndex]; settings.Resolution = new[] { "native", "1080", "720" }[resolutionChoice.SelectedIndex]; settings.RateControl = controlChoice.SelectedIndex == 1 ? "vbr" : "cbr";
                 advancedSync = true;
                 try { sound.SelectedIndex = systemEnabled.Checked ? (microphoneEnabled.Checked ? 0 : 1) : (microphoneEnabled.Checked ? 3 : 2); }
@@ -220,7 +224,7 @@ namespace ReplayLite
                 microphoneDevice.SelectedIndex = 0; systemVolume.Value = microphoneVolume.Value = 100; cursorCapture.Checked = stopLowSpace.Checked = true;
                 settings.BufferFolder = ""; RefreshBufferFolder(); freeSpace.Value = 128; containerChoice.SelectedIndex = codecChoice.SelectedIndex = resolutionChoice.SelectedIndex = controlChoice.SelectedIndex = themeChoice.SelectedIndex = toneChoice.SelectedIndex = 0;
                 settings.FilenameTemplate = "Replay-{date}_{time}"; filenameTemplate.Text = settings.FilenameTemplate; feedbackVolume.Value = 60;
-                saveNotice.Checked = checkUpdates.Checked = closeTray.Checked = true; saveSound.Checked = minimized.Checked = separateTracks.Checked = limitStorage.Checked = false; storageLimit.Value = 50;
+                saveNotice.Checked = checkUpdates.Checked = closeTray.Checked = true; saveSound.Checked = minimized.Checked = separateTracks.Checked = limitStorage.Checked = highlights.Checked = saveSeries.Checked = false; storageLimit.Value = 50;
             }
             finally { advancedSync = false; }
             AdvancedChanged(advancedReset, EventArgs.Empty);

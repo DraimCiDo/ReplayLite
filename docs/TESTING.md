@@ -36,7 +36,7 @@ if ($checkExit -ne 0) { throw "build.ps1 failed: $checkExit" }
 | Порядок / команда | Что проверяет | Условия и ограничения |
 | --- | --- | --- |
 | `source/build.ps1` | Компиляция приложения, helper, uninstaller, иконок и версии | Нужны `NAudio.dll` и существующий csc; это не поведенческий тест |
-| `source/check-build.ps1` | Версия EXE и встроенные UI-проверки | Запускает `--ui-test`, отчёт `.deps-cache/ui-test.txt`; не аппаратный захват |
+| `source/check-build.ps1` | Версия EXE и встроенные UI-проверки, приём счёта игр по HTTP и TLS на синтетических данных | Запускает `--ui-test`, отчёт `.deps-cache/ui-test.txt`; не аппаратный захват |
 | `source/check-buffer.ps1` | Синтетический буфер, неудачный экспорт, очистка использованных сегментов, отсутствие общих кадров, продолжение записи и декодирование; метки, главы, три аудиодорожки | Реальный FFmpeg, синтетическое видео, без NVIDIA; отчёт в новой `.deps-cache/buffer-test-*/` |
 | `source/check-audio.ps1` | Смоделированные отказы и восстановление источников | Без физических устройств; отчёт `.deps-cache/audio-test-*/audio-test.txt` |
 | `source/check-capture-recovery.ps1` | Смоделированные сбои захвата и восстановление | Без реального GPU-захвата; отчёт `.deps-cache/capture-recovery-*/capture-recovery-test.txt` |

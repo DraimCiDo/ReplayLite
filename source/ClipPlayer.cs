@@ -18,11 +18,11 @@ namespace ReplayLite
     {
         readonly PictureBox surface = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom };
         readonly ActionButton play = new ActionButton { IconName = "pause" }, previousMark = new ActionButton { IconName = "chevron-left" }, nextMark = new ActionButton { IconName = "chevron-right" }, edit = new ActionButton { IconName = "scissors", Menu = true };
-        readonly ActionButton setStart = new ActionButton(), setEnd = new ActionButton(), saveCut = new ActionButton();
+        readonly ActionButton setStart = new ActionButton(), setEnd = new ActionButton(), saveCut = new ActionButton(), collect = new ActionButton { IconName = "crosshair", Menu = true };
         readonly ClipTimeline timeline = new ClipTimeline(); readonly ValueSlider volume = new ValueSlider { Value = 70 };
         readonly ThemeLabel time = new ThemeLabel(), range = new ThemeLabel(), status = new ThemeLabel();
         CancellationTokenSource waveCancel; readonly CancellationTokenSource cutCancel = new CancellationTokenSource(); bool cutting; int snapRequest; Task snapping = Task.FromResult(0);
-        internal event Action<string> Saved;
+        internal event Action<string, int> Saved;
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 250 };
         readonly object frameGate = new object(); readonly Stopwatch clock = new Stopwatch();
         readonly ClipEntry clip; readonly ClipPreview preview;
@@ -45,7 +45,7 @@ namespace ReplayLite
         internal double SelectionStart { get { return timeline.Start; } }
         internal double SelectionEnd { get { return timeline.End; } }
         internal bool HasWaveform { get { return timeline.Peaks != null; } }
-        internal List<double> Marks { get { return timeline.Marks; } }
+        internal List<ClipMark> Marks { get { return timeline.Marks; } }
         internal IEnumerable<ActionButton> IconButtons { get { return new[] { play, previousMark, nextMark }; } }
         void Place(ActionButton button, string text, int x, int y, int width, bool accent)
         { button.Text = L.T(text); button.AccessibleName = L.T(text); button.SetBounds(x, y, width, 34); button.Font = new Font("Segoe UI", 9, accent ? FontStyle.Bold : FontStyle.Regular); button.BackColor = Theme.Background; button.Fill = accent ? Theme.Accent : Theme.Input; button.ForeColor = accent ? Theme.AccentText : Theme.Text; Controls.Add(button); }
@@ -57,12 +57,12 @@ namespace ReplayLite
             Place(play, "Пауза", 0, 390, 40, false); Place(previousMark, "Предыдущая метка", 172, 390, 34, false); Place(nextMark, "Следующая метка", 210, 390, 34, false);
             previousMark.Enabled = nextMark.Enabled = preview.Marks.Count > 0;
             time.SetBounds(48, 390, 118, 34); time.TextAlign = ContentAlignment.MiddleCenter; time.ForeColor = Theme.Muted; Controls.Add(time);
-            volume.SetBounds(284, 393, 134, 28); volume.AccessibleName = L.T("Громкость плеера"); volume.BackColor = Theme.Background; Controls.Add(volume);
-            Place(edit, "Обрезать", 590, 390, 130, false); edit.Enabled = preview.Duration >= 1;
+            volume.SetBounds(284, 393, 110, 28); volume.AccessibleName = L.T("Громкость плеера"); volume.BackColor = Theme.Background; Controls.Add(volume);
+            Place(edit, "Обрезать", 590, 390, 130, false); edit.Enabled = preview.Duration >= 1; Place(collect, "Собрать хайлайты", 408, 390, 172, false); collect.Visible = ClipMark.Kills(preview.Marks, 0, preview.Duration) > 0;
             Place(setStart, "Начало здесь", 0, 432, 130, false); Place(setEnd, "Конец здесь", 138, 432, 130, false); Place(saveCut, "Сохранить фрагмент", 540, 432, 180, true);
             range.SetBounds(280, 432, 250, 34); range.TextAlign = ContentAlignment.MiddleLeft; range.ForeColor = Theme.Muted; range.Font = new Font("Segoe UI", 9); Controls.Add(range);
             status.SetBounds(0, 470, 720, 20); status.ForeColor = Theme.Muted; status.Font = new Font("Segoe UI", 9); status.AutoEllipsis = true; Controls.Add(status);
-            setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = false;
+            setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = false; ShowSummary();
             play.Click += async delegate { if (IsPlaying) Pause(); else await PlayAsync(); };
             timeline.SeekCommitted += async delegate(double target) { await QueueSeek(target); };
             timeline.RangeCommitted += delegate(bool start) { if (start) snapping = SnapStart(); else ShowRange(); };
@@ -71,12 +71,18 @@ namespace ReplayLite
             edit.Click += async delegate { await SetEditing(!timeline.Editing); };
             setStart.Click += delegate { if (timeline.End - Position < .5) timeline.SetRange(Position, preview.Duration); else timeline.SetRange(Position, timeline.End); snapping = SnapStart(); };
             setEnd.Click += delegate { timeline.SetRange(Position - timeline.Start < .5 ? 0 : timeline.Start, Position); ShowRange(); };
-            saveCut.Click += async delegate { await SaveCut(); };
+            saveCut.Click += async delegate { await SaveCut(); }; collect.Click += async delegate { await SaveHighlights(); };
             volume.ValueChanged += delegate { if (output != null) output.Volume = volume.Value / 100f; };
             timer.Tick += delegate { ShowPosition(); };
             VisibleChanged += async delegate { if (!Visible) { Pause(); CancelWaveform(); } else if (timeline.Editing) await LoadWaveform(); };
         }
         void ShowPosition() { if (!timeline.Dragging) timeline.Position = Position; time.Text = Stamp(Position) + " / " + Stamp(preview.Duration); }
+        void ShowSummary()
+        {
+            var parts = new List<string>(); foreach (var item in new[] { new { Kind = ClipMark.Kill, Text = "Убийства: " }, new { Kind = ClipMark.Death, Text = "Смерти: " }, new { Kind = ClipMark.Assist, Text = "Помощь: " } })
+            { int count = preview.Marks.FindAll(mark => mark.Kind == item.Kind).Count; if (count > 0) parts.Add(L.T(item.Text) + count); }
+            status.Text = string.Join(" · ", parts);
+        }
         void ShowRange() { range.Text = Stamp(timeline.Start) + " – " + Stamp(timeline.End) + " · " + (timeline.End - timeline.Start).ToString("0.0") + L.T(" с"); }
         async Task QueueSeek(double target)
         {
@@ -85,7 +91,7 @@ namespace ReplayLite
         }
         internal async Task SetEditing(bool value)
         {
-            if (cutting) return; timeline.Editing = value; setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = value; edit.Text = L.T(value ? "Закрыть" : "Обрезать"); status.Text = "";
+            if (cutting) return; timeline.Editing = value; setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = value; edit.Text = L.T(value ? "Закрыть" : "Обрезать"); ShowSummary();
             if (!value) { CancelWaveform(); return; }
             Pause(); ShowRange(); await LoadWaveform();
         }
@@ -108,17 +114,21 @@ namespace ReplayLite
             }
             catch (OperationCanceledException) { } catch (IOException error) { if (!disposed) status.Text = error.Message; }
         }
-        internal async Task<string> SaveCut()
+        internal Task<string> SaveCut()
+        { return Export("Сохраняем фрагмент…", async () => { await snapping; return await ClipTools.Cut(clip, timeline.Start, timeline.End, cutCancel.Token); }, () => ClipMark.Kills(preview.Marks, timeline.Start, timeline.End)); }
+        internal Task<string> SaveHighlights()
+        { return Export("Собираем хайлайты…", () => ClipTools.Highlights(clip, preview, cutCancel.Token), () => ClipMark.Kills(preview.Marks, 0, preview.Duration)); }
+        async Task<string> Export(string message, Func<Task<string>> action, Func<int> kills)
         {
-            if (cutting || disposed) return null; cutting = true; saveCut.Enabled = setStart.Enabled = setEnd.Enabled = timeline.Enabled = edit.Enabled = play.Enabled = false; Pause(); status.Text = L.T("Сохраняем фрагмент…");
+            if (cutting || disposed) return null; cutting = true; collect.Enabled = saveCut.Enabled = setStart.Enabled = setEnd.Enabled = timeline.Enabled = edit.Enabled = play.Enabled = false; Pause(); status.Text = L.T(message);
             try
             {
-                await work; await snapping; string path = await ClipTools.Cut(clip, timeline.Start, timeline.End, cutCancel.Token);
-                if (Saved != null) Saved(path); if (!disposed) status.Text = L.T("Сохранено: ") + Path.GetFileName(path); return path;
+                await work; string path = await action();
+                if (Saved != null) Saved(path, kills()); if (!disposed) status.Text = L.T("Сохранено: ") + Path.GetFileName(path); return path;
             }
             catch (OperationCanceledException) { return null; }
             catch (Exception error) { if (!disposed) status.Text = error.Message; return null; }
-            finally { cutting = false; if (!disposed) saveCut.Enabled = setStart.Enabled = setEnd.Enabled = timeline.Enabled = edit.Enabled = play.Enabled = true; }
+            finally { cutting = false; if (!disposed) collect.Enabled = saveCut.Enabled = setStart.Enabled = setEnd.Enabled = timeline.Enabled = edit.Enabled = play.Enabled = true; }
         }
         internal static string Stamp(double seconds) { return TimeSpan.FromSeconds(double.IsNaN(seconds) || double.IsInfinity(seconds) ? 0 : Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture); }
         internal void Pause()

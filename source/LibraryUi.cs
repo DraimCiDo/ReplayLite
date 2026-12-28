@@ -38,10 +38,10 @@ namespace ReplayLite
         int Px(int value) { return (int)Math.Round(value * Width / (float)BaseWidth); }
         protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Cursor = e.Y < Px(Thumb) ? Cursors.Hand : Cursors.Default; }
         protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left && e.Y < Px(Thumb)) Raise(Play); }
-        void Chip(Graphics graphics, string text, bool right)
+        void Chip(Graphics graphics, string text, bool right, bool top = false)
         {
             const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            int width = Math.Min(Px(136), TextRenderer.MeasureText(graphics, text, Font, Size, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + Px(6)), height = Px(20); var bounds = new Rectangle(right ? Width - width - Px(7) : Px(7), Px(Thumb) - height - Px(6), width, height);
+            int width = Math.Min(Px(136), TextRenderer.MeasureText(graphics, text, Font, Size, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + Px(6)), height = Px(20); var bounds = new Rectangle(right ? Width - width - Px(7) : Px(7), top ? Px(7) : Px(Thumb) - height - Px(6), width, height);
             using (var path = Theme.Round(bounds, 5)) using (var fill = new SolidBrush(Color.FromArgb(225, Theme.Background))) graphics.FillPath(fill, path); TextRenderer.DrawText(graphics, text, Font, bounds, Theme.Text, flags);
         }
         protected override void OnPaint(PaintEventArgs e)
@@ -56,6 +56,7 @@ namespace ReplayLite
             }
             if (thumbnail == null) { LucideAssets.Draw(e.Graphics, "square-play", new Rectangle(Width / 2 - Px(14), Px(28), Px(28), Px(28)), Theme.Muted); TextRenderer.DrawText(e.Graphics, L.T(preview == null ? "Загружаем превью…" : "Превью недоступно"), Font, new Rectangle(Px(8), Px(60), Width - Px(16), Px(20)), Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix); }
             if (!string.IsNullOrEmpty(clip.Game)) Chip(e.Graphics, clip.Game, false);
+            if (clip.Kills > 0) Chip(e.Graphics, L.T("Убийств: ") + clip.Kills, false, true);
             if (preview != null && preview.Duration > 0) Chip(e.Graphics, ClipPlayer.Stamp(preview.Duration), true);
             TextRenderer.DrawText(e.Graphics, Path.GetFileNameWithoutExtension(clip.Name), Font, new Rectangle(Px(9), Px(115), Width - Px(18), Px(18)), Theme.Text, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             TextRenderer.DrawText(e.Graphics, clip.Modified.ToLocalTime().ToString("g") + " · " + (clip.Length / 1048576.0).ToString("0.0") + L.T(" МБ"), Font, new Rectangle(Px(9), Px(132), Width - Px(18), Px(17)), Theme.Muted, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
@@ -82,16 +83,17 @@ namespace ReplayLite
         readonly ClipPreviewCache clipCache = new ClipPreviewCache();
         ClipIndex clipIndex = new ClipIndex(Path.Combine(Settings.Home, "clips.tsv"));
         readonly List<ClipCard> clipCards = new List<ClipCard>();
-        List<ClipEntry> allClips = new List<ClipEntry>(), clips = new List<ClipEntry>(); ThemeLabel libraryStatus, pageNumber; ActionButton libraryPrevious, libraryNext, libraryRefresh, libraryFavorites;
-        TextField librarySearch; SelectBox libraryGame, librarySort; readonly List<string> libraryGames = new List<string>(); bool librarySync, favoritesOnly, libraryLimited;
+        List<ClipEntry> allClips = new List<ClipEntry>(), clips = new List<ClipEntry>(); ThemeLabel libraryStatus, pageNumber; ActionButton libraryPrevious, libraryNext, libraryRefresh, libraryFavorites, libraryKills;
+        TextField librarySearch; SelectBox libraryGame, librarySort; readonly List<string> libraryGames = new List<string>(); bool librarySync, favoritesOnly, killsOnly, libraryLimited;
         CancellationTokenSource libraryCancel; FileSystemWatcher libraryWatcher; System.Windows.Forms.Timer libraryDebounce, librarySearchDelay;
         Task libraryLoading = Task.FromResult(0); ClipPlayer player; int libraryGeneration, libraryIndex; bool libraryOpen, libraryBuilt, libraryOpeningPlayer;
         void BuildLibrary()
         {
             libraryBuilt = true; librarySearch = new TextField { BackColor = Theme.Background, ForeColor = Theme.Text, Font = new Font("Segoe UI", 10), AccessibleName = L.T("Поиск по имени или игре"), Placeholder = "Поиск по имени или игре" };
-            librarySearch.SetBounds(0, 0, 232, 34); libraryPage.Controls.Add(librarySearch);
-            libraryGame = Choice(new[] { L.T("Все игры") }, 0); libraryGame.AccessibleName = L.T("Игра"); libraryGame.BackColor = Theme.Background; libraryGame.SetBounds(244, 0, 150, 34); libraryPage.Controls.Add(libraryGame);
-            librarySort = Choice(new[] { L.T("Сначала новые"), L.T("Сначала старые"), L.T("По размеру"), L.T("По имени") }, 0); librarySort.AccessibleName = L.T("Сортировка"); librarySort.BackColor = Theme.Background; librarySort.SetBounds(404, 0, 178, 34); libraryPage.Controls.Add(librarySort);
+            librarySearch.SetBounds(0, 0, 206, 34); libraryPage.Controls.Add(librarySearch);
+            libraryGame = Choice(new[] { L.T("Все игры") }, 0); libraryGame.AccessibleName = L.T("Игра"); libraryGame.BackColor = Theme.Background; libraryGame.SetBounds(216, 0, 150, 34); libraryPage.Controls.Add(libraryGame);
+            librarySort = Choice(new[] { L.T("Сначала новые"), L.T("Сначала старые"), L.T("По размеру"), L.T("По имени") }, 0); librarySort.AccessibleName = L.T("Сортировка"); librarySort.BackColor = Theme.Background; librarySort.SetBounds(376, 0, 164, 34); libraryPage.Controls.Add(librarySort);
+            libraryKills = new ActionButton(); IconButton(libraryKills, "crosshair", L.T("Только с хайлайтами"), 550, 0);
             libraryFavorites = new ActionButton(); libraryRefresh = new ActionButton(); libraryPrevious = new ActionButton(); libraryNext = new ActionButton();
             IconButton(libraryFavorites, "star", L.T("Только избранное"), 594, 0); IconButton(openFolder, "folder", L.T("Открыть папку"), 638, 0); IconButton(libraryRefresh, "refresh-cw", L.T("Обновить"), 682, 0);
             IconButton(libraryPrevious, "chevron-left", L.T("Предыдущая страница"), 560, 452); IconButton(libraryNext, "chevron-right", L.T("Следующая страница"), 682, 452);
@@ -100,6 +102,7 @@ namespace ReplayLite
             openFolder.Click += delegate { try { OpenFolder(); } catch (Exception error) { libraryStatus.Text = error.Message; } }; libraryRefresh.Click += delegate { libraryLoading = ReloadLibrary(); };
             libraryPrevious.Click += delegate { if (libraryIndex > 0) { libraryIndex--; libraryLoading = LoadLibraryPage(); } }; libraryNext.Click += delegate { if ((libraryIndex + 1) * LibraryPageSize < clips.Count) { libraryIndex++; libraryLoading = LoadLibraryPage(); } };
             libraryFavorites.Click += delegate { favoritesOnly = !favoritesOnly; libraryFavorites.ForeColor = favoritesOnly ? Theme.Accent : Theme.Text; libraryFavorites.Invalidate(); ApplyLibraryFilter(); };
+            libraryKills.Click += delegate { killsOnly = !killsOnly; libraryKills.ForeColor = killsOnly ? Theme.Accent : Theme.Text; libraryKills.Invalidate(); ApplyLibraryFilter(); };
             libraryGame.SelectedIndexChanged += delegate { ApplyLibraryFilter(); }; librarySort.SelectedIndexChanged += delegate { ApplyLibraryFilter(); };
             librarySearchDelay = new System.Windows.Forms.Timer { Interval = 250 }; librarySearchDelay.Tick += delegate { librarySearchDelay.Stop(); ApplyLibraryFilter(); }; librarySearch.TextChanged += delegate { librarySearchDelay.Stop(); librarySearchDelay.Start(); };
             libraryDebounce = new System.Windows.Forms.Timer { Interval = 350 }; libraryDebounce.Tick += delegate { libraryDebounce.Stop(); if (libraryOpen && Visible && player == null) libraryLoading = ReloadLibrary(); };
@@ -119,7 +122,7 @@ namespace ReplayLite
             if (librarySync || !libraryOpen || player != null || released) return; libraryIndex = 0; FilterClips(); libraryLoading = LoadLibraryPage();
         }
         void FilterClips()
-        { clips = ClipLibrary.Filter(allClips, librarySearch.Text, libraryGame.SelectedIndex <= 0 ? null : libraryGames[libraryGame.SelectedIndex - 1], favoritesOnly, librarySort.SelectedIndex); }
+        { clips = ClipLibrary.Filter(allClips, librarySearch.Text, libraryGame.SelectedIndex <= 0 ? null : libraryGames[libraryGame.SelectedIndex - 1], favoritesOnly, librarySort.SelectedIndex, killsOnly); }
         void RefreshLibraryGames()
         {
             var found = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase); foreach (var clip in allClips) if (!string.IsNullOrEmpty(clip.Game)) found.Add(clip.Game);
@@ -128,10 +131,10 @@ namespace ReplayLite
             try { libraryGame.ClosePopup(); libraryGames.Clear(); libraryGames.AddRange(next); libraryGame.Items.Clear(); libraryGame.Items.Add(L.T("Все игры")); foreach (string game in next) libraryGame.Items.Add(game); libraryGame.SelectedIndex = selected == null ? 0 : next.IndexOf(selected) + 1; }
             finally { librarySync = false; }
         }
-        void RegisterClip(string path, string game)
+        void RegisterClip(string path, string game, int kills)
         {
             var index = clipIndex; long limit = settings.LimitStorage ? settings.StorageLimitGb * 1073741824L : 0;
-            Task.Run(delegate { try { index.Register(path, game); if (limit > 0) index.Enforce(limit, path); } catch (IOException) { } catch (UnauthorizedAccessException) { } QueueLibraryRefresh(); });
+            Task.Run(delegate { try { index.Register(path, game, kills); if (limit > 0) index.Enforce(limit, path); } catch (IOException) { } catch (UnauthorizedAccessException) { } QueueLibraryRefresh(); });
         }
         void ToggleFavorite(ClipCard card, ClipEntry entry) { ClipAction(entry, delegate { clipIndex.SetFavorite(entry, !entry.Favorite); card.RefreshStar(); }); }
         void RenameClip(ClipEntry entry, string name = null)
@@ -217,7 +220,7 @@ namespace ReplayLite
                 if (!clipCache.TryGet(entry, out preview)) preview = await ClipLibrary.Preview(entry, cancellation.Token);
                 if (!libraryOpen || released || id != libraryGeneration) return;
                 CloseSettingsPopups(); foreach (Control control in libraryPage.Controls) control.Visible = false;
-                player = new ClipPlayer(entry, preview); player.SetBounds(0, 0, libraryPage.Width, libraryPage.Height); player.ScaleContent(libraryPage.Width / 720f); libraryPage.Controls.Add(player); player.Saved += path => RegisterClip(path, entry.Game); foreach (var button in player.IconButtons) Tip(button, button.AccessibleName); UpdateNavigation(); Tip(pageHeading, entry.Name); await player.PlayAsync();
+                player = new ClipPlayer(entry, preview); player.SetBounds(0, 0, libraryPage.Width, libraryPage.Height); player.ScaleContent(libraryPage.Width / 720f); libraryPage.Controls.Add(player); player.Saved += (path, kills) => RegisterClip(path, entry.Game, kills); foreach (var button in player.IconButtons) Tip(button, button.AccessibleName); UpdateNavigation(); Tip(pageHeading, entry.Name); await player.PlayAsync();
             }
             catch (OperationCanceledException) { }
             catch (Exception error) { if (!released && libraryOpen) libraryStatus.Text = error.Message; }
