@@ -18,13 +18,13 @@ namespace ReplayLite
         {
             Theme.Canvas(this); TabStop = false; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             editor.BackColor = Theme.Input; editor.ForeColor = Theme.Text; Controls.Add(editor); cue.BackColor = Theme.Input; cue.ForeColor = Theme.Muted; cue.MouseDown += delegate { editor.Focus(); }; Controls.Add(cue); cue.BringToFront();
-            editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.TextChanged += delegate { ShowCue(); }; editor.GotFocus += delegate { ShowCue(); }; editor.LostFocus += delegate { ShowCue(); }; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
+            editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.TextChanged += delegate { ShowCue(); }; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
         }
-        void ShowCue() { cue.Visible = cue.Text.Length > 0 && editor.TextLength == 0 && !editor.Focused; }
+        void ShowCue() { cue.Visible = cue.Text.Length > 0 && editor.TextLength == 0; }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (editor != null) { editor.Font = Font; LayoutEditor(); } }
         protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); if (editor != null) editor.ForeColor = ForeColor; }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); LayoutEditor(); }
-        void LayoutEditor() { if (editor != null) editor.SetBounds(10, Math.Max(3, (Height - editor.PreferredHeight) / 2), Math.Max(1, Width - 20), editor.PreferredHeight); if (cue != null && editor != null) cue.SetBounds(8, editor.Top, Math.Max(1, Width - 18), editor.PreferredHeight); }
+        void LayoutEditor() { if (editor != null) editor.SetBounds(10, Math.Max(3, (Height - editor.PreferredHeight) / 2), Math.Max(1, Width - 20), editor.PreferredHeight); if (cue != null && editor != null) cue.SetBounds(12, editor.Top, Math.Max(1, Width - 22), editor.PreferredHeight); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); editor.Visible = Enabled; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
