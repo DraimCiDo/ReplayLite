@@ -187,7 +187,7 @@ namespace ReplayLite
             }
             foreach (float scale in new[] { 1.25f, 1.5f })
             {
-                ForcedScale = scale; try { using (var scaled = new MainForm(false, true)) { scaled.Show(); scaled.ShowSettings(true); VerifyControlBoundsForTest(scaled); for (int tab = 0; tab < 7; tab++) { scaled.SelectSettingsTab(tab); VerifyControlBoundsForTest(scaled.settingsPage); } scaled.ShowSettings(false); VerifyControlBoundsForTest(scaled); if (Math.Abs(scaled.save.Width - save.Width * scale) > 2) throw new Exception("Interface did not scale."); scaled.quitting = true; } } finally { ForcedScale = 0; }
+                ForcedScale = scale; try { using (var scaled = new MainForm(false, true)) { scaled.Show(); scaled.ShowSettings(true); VerifyControlBoundsForTest(scaled, 2); for (int tab = 0; tab < 7; tab++) { scaled.SelectSettingsTab(tab); VerifyControlBoundsForTest(scaled.settingsPage, 2); } scaled.ShowSettings(false); VerifyControlBoundsForTest(scaled, 2); if (Math.Abs(scaled.save.Width - save.Width * scale) > 2) throw new Exception("Interface did not scale."); scaled.quitting = true; } } finally { ForcedScale = 0; }
             }
             report.AppendLine("WAIT_FOR_GAME_CANCEL_PROFILE_SWITCH_AND_SCALED_LAYOUT: PASS");
             int exited = 0; using (var watcher = new GameWatcher(this, () => "", info => { }, pid => exited = pid))

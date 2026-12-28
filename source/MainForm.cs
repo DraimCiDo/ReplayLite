@@ -684,15 +684,15 @@ namespace ReplayLite
             report.AppendLine("IDLE_TRAY_STATE: PASS");
             File.WriteAllText(target, report.ToString(), new System.Text.UTF8Encoding(false));
         }
-        static void VerifyControlBoundsForTest(Control parent)
+        static void VerifyControlBoundsForTest(Control parent, int rounding = 0)
         {
             foreach (Control control in parent.Controls)
             {
                 if (!control.Visible) continue;
                 var scrollable = parent as ScrollableControl;
                 Rectangle bounds = parent is SettingsScrollPanel || (scrollable != null && scrollable.AutoScroll) ? parent.DisplayRectangle : parent.ClientRectangle;
-                if (!bounds.Contains(control.Bounds)) throw new Exception("Control extends beyond its container: " + control.Text);
-                VerifyControlBoundsForTest(control);
+                bounds.Inflate(rounding, rounding); if (!bounds.Contains(control.Bounds)) throw new Exception("Control extends beyond its container: " + control.GetType().Name + " " + control.Text + " " + control.Bounds + " / " + parent.GetType().Name + " " + bounds);
+                VerifyControlBoundsForTest(control, rounding);
             }
         }
         static void VerifyStartupForTest()

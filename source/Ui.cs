@@ -184,7 +184,7 @@ namespace ReplayLite
             {
                 int size = (int)Math.Round(18 * e.Graphics.DpiX / 96f), left = size * 2 / 3;
                 LucideAssets.Draw(e.Graphics, IconName, new Rectangle(left, (Height - size) / 2, size, size), color);
-                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left + size + left / 2, 0, Width - size - 2 * left, Height), color, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left + size + left / 2, 0, Width - size - 2 * left + 4, Height), color, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
             else if (Image != null) e.Graphics.DrawImage(Image, ClientRectangle);
             else if (!string.IsNullOrEmpty(IconName)) { int size = (int)Math.Round(20 * e.Graphics.DpiX / 96f); LucideAssets.Draw(e.Graphics, IconName, new Rectangle((Width - size) / 2, (Height - size) / 2, size, size), color); }
