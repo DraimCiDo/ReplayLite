@@ -102,7 +102,7 @@ namespace ReplayLite
                 foreach (Color surface in new[] { Theme.Background, Theme.Card, Theme.Input })
                     if (Contrast(Theme.Text, surface) < 4.5 || Contrast(Theme.Muted, surface) < 4.5) throw new Exception("Unreadable theme text: " + palette);
                 if (Contrast(save.ForeColor, save.Fill) < 4.5 || save.ForeColor != Theme.AccentText) throw new Exception("Primary button contrast lost across palettes: " + palette);
-                if (sidebar.BackColor != Theme.Card || appLogo.BackColor != Theme.Card || appName.ForeColor != Theme.Text || appName.BackColor != Theme.Card) throw new Exception("Brand colors did not follow palette.");
+                if (sidebar.BackColor != Theme.Background || appLogo.BackColor != Theme.Background || appName.ForeColor != Theme.Text || appName.BackColor != Theme.Background || start.Enabled && Contrast(start.ForeColor, start.Fill) < 4.5) throw new Exception("Brand colors did not follow palette.");
             }
             if (backgrounds.Count != 4 || cards.Count != 4 || fields.Count != 4) throw new Exception("Themes only change the accent.");
             foreach (string palette in new[] { "mint", "ocean", "violet", "light" }) ApplyPalette(palette);

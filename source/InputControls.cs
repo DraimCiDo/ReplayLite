@@ -151,7 +151,7 @@ namespace ReplayLite
             float y = Height / 2f, x = 9 + (Width - 18) * (value - minimum) / (float)Math.Max(1, maximum - minimum);
             using (var pen = new Pen(Theme.Input, 4)) e.Graphics.DrawLine(pen, 9, y, Width - 9, y);
             if (x > 9) using (var pen = new Pen(Enabled ? Theme.Accent : Theme.Muted, 4)) e.Graphics.DrawLine(pen, 9, y, x, y);
-            using (var brush = new SolidBrush(Enabled ? Theme.Accent : Theme.Muted)) e.Graphics.FillEllipse(brush, x - 7, y - 7, 14, 14);
+            using (var brush = new SolidBrush(Enabled ? Theme.Text : Theme.Muted)) e.Graphics.FillEllipse(brush, x - 7, y - 7, 14, 14);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, ClientRectangle, Theme.Text, BackColor);
         }
     }

@@ -12,7 +12,7 @@ namespace ReplayLite
         internal static bool Apply(Form form)
         {
             if (!form.IsHandleCreated) return false;
-            int dark = Theme.Background.GetBrightness() < .5f ? 1 : 0, caption = ColorRef(Theme.Card), text = ColorRef(Theme.Text), border = ColorRef(Theme.Border), backdrop = 2;
+            int dark = Theme.Background.GetBrightness() < .5f ? 1 : 0, caption = ColorRef(Theme.Background), text = ColorRef(Theme.Text), border = ColorRef(Theme.Border), backdrop = 2;
             try
             {
                 DwmSetWindowAttribute(form.Handle, 20, ref dark, 4);

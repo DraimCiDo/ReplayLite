@@ -50,12 +50,12 @@ namespace ReplayLite
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(Theme.Background); e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; var area = new Rectangle(0, 0, Width, Px(Thumb));
-            using (var path = Theme.Round(new RectangleF(0, 0, Width, Height), 8)) using (var fill = new SolidBrush(Theme.Card))
+            using (var path = Theme.Round(new RectangleF(.5f, .5f, Width - 1, Height - 1), 14)) using (var fill = new SolidBrush(Theme.Card)) using (var border = new Pen(Theme.Border))
             {
                 e.Graphics.FillPath(fill, path); e.Graphics.SetClip(path); e.Graphics.SetClip(area, System.Drawing.Drawing2D.CombineMode.Intersect);
                 if (thumbnail != null) { float scale = Math.Max(area.Width / (float)thumbnail.Width, area.Height / (float)thumbnail.Height), width = area.Width / scale, height = area.Height / scale; e.Graphics.DrawImage(thumbnail, area, (thumbnail.Width - width) / 2, (thumbnail.Height - height) / 2, width, height, GraphicsUnit.Pixel); }
                 else using (var empty = new SolidBrush(Theme.Input)) e.Graphics.FillRectangle(empty, area);
-                e.Graphics.ResetClip();
+                e.Graphics.ResetClip(); e.Graphics.DrawPath(border, path);
             }
             if (thumbnail == null) { LucideAssets.Draw(e.Graphics, "square-play", new Rectangle(Width / 2 - Px(14), Px(28), Px(28), Px(28)), Theme.Muted); TextRenderer.DrawText(e.Graphics, L.T(preview == null ? "Загружаем превью…" : "Превью недоступно"), Font, new Rectangle(Px(8), Px(60), Width - Px(16), Px(20)), Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix); }
             if (!string.IsNullOrEmpty(clip.Game)) Chip(e.Graphics, clip.Game, false);
@@ -125,7 +125,7 @@ namespace ReplayLite
         void ShowLibrary(bool highlightsOnly = false)
         {
             CancelHotkeyCapture(); CloseSettingsPopups(); CancelRecent(); if (libraryOpen && player != null) { DropPlayer(); foreach (Control control in libraryPage.Controls) control.Visible = true; } if (highlightsView != highlightsOnly) { highlightsView = highlightsOnly; libraryIndex = 0; } if (!libraryBuilt) BuildLibrary();
-            settingsOpen = false; libraryOpen = true; foreach (var tab in settingsTabs) tab.Visible = false;
+            settingsOpen = false; libraryOpen = true;
             settingsPage.Visible = recordingPage.Visible = false; libraryPage.Visible = true; UpdateNavigation(); ArrangeLibrary();
             StartLibraryWatcher(); libraryLoading = ReloadLibrary();
         }

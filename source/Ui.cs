@@ -23,14 +23,14 @@ namespace ReplayLite
             PaletteName = name;
             bool light = name == "light";
             bool ocean = name == "ocean", violet = name == "violet";
-            Background = light ? Color.FromArgb(238, 241, 244) : ocean ? Color.FromArgb(14, 19, 27) : violet ? Color.FromArgb(20, 17, 27) : Color.FromArgb(17, 20, 22);
-            Card = light ? Color.FromArgb(254, 255, 255) : ocean ? Color.FromArgb(23, 31, 43) : violet ? Color.FromArgb(31, 27, 41) : Color.FromArgb(26, 30, 33);
-            Input = light ? Color.FromArgb(226, 231, 237) : ocean ? Color.FromArgb(35, 46, 62) : violet ? Color.FromArgb(45, 39, 59) : Color.FromArgb(38, 44, 48);
-            Border = light ? Color.FromArgb(199, 207, 217) : ocean ? Color.FromArgb(52, 67, 88) : violet ? Color.FromArgb(66, 58, 85) : Color.FromArgb(56, 64, 69);
-            Text = light ? Color.FromArgb(27, 33, 41) : ocean ? Color.FromArgb(234, 240, 248) : violet ? Color.FromArgb(240, 236, 247) : Color.FromArgb(235, 239, 240);
-            Muted = light ? Color.FromArgb(82, 92, 106) : ocean ? Color.FromArgb(157, 173, 194) : violet ? Color.FromArgb(178, 168, 196) : Color.FromArgb(159, 170, 176);
-            Accent = light ? Color.FromArgb(16, 112, 84) : ocean ? Color.FromArgb(110, 176, 255) : violet ? Color.FromArgb(184, 154, 255) : Color.FromArgb(92, 214, 168);
-            AccentText = light ? Color.FromArgb(250, 253, 252) : ocean ? Color.FromArgb(9, 22, 40) : violet ? Color.FromArgb(24, 14, 44) : Color.FromArgb(9, 32, 23);
+            Background = light ? Color.FromArgb(246, 246, 248) : ocean ? Color.FromArgb(11, 14, 20) : violet ? Color.FromArgb(16, 13, 21) : Color.FromArgb(14, 14, 16);
+            Card = light ? Color.FromArgb(255, 255, 255) : ocean ? Color.FromArgb(1, 3, 7) : violet ? Color.FromArgb(5, 2, 9) : Color.FromArgb(0, 0, 0);
+            Input = light ? Color.FromArgb(231, 231, 236) : ocean ? Color.FromArgb(26, 31, 41) : violet ? Color.FromArgb(34, 28, 43) : Color.FromArgb(29, 29, 32);
+            Border = light ? Color.FromArgb(213, 213, 220) : ocean ? Color.FromArgb(37, 44, 57) : violet ? Color.FromArgb(48, 40, 60) : Color.FromArgb(41, 41, 45);
+            Text = light ? Color.FromArgb(24, 24, 27) : ocean ? Color.FromArgb(240, 243, 249) : violet ? Color.FromArgb(243, 240, 248) : Color.FromArgb(244, 244, 245);
+            Muted = light ? Color.FromArgb(95, 95, 104) : ocean ? Color.FromArgb(146, 153, 167) : violet ? Color.FromArgb(158, 149, 172) : Color.FromArgb(150, 150, 157);
+            Accent = light ? Color.FromArgb(16, 112, 84) : ocean ? Color.FromArgb(142, 162, 255) : violet ? Color.FromArgb(196, 160, 255) : Color.FromArgb(92, 214, 168);
+            AccentText = light ? Color.FromArgb(250, 253, 252) : ocean ? Color.FromArgb(10, 14, 34) : violet ? Color.FromArgb(24, 14, 44) : Color.FromArgb(6, 28, 20);
             Blue = light ? Color.FromArgb(31, 95, 168) : Color.FromArgb(137, 188, 247);
             Gold = light ? Color.FromArgb(134, 96, 24) : Color.FromArgb(226, 197, 110);
             Red = light ? Color.FromArgb(176, 42, 58) : Color.FromArgb(247, 138, 146);
@@ -131,9 +131,21 @@ namespace ReplayLite
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 10))
-            using (var fill = new SolidBrush(Theme.Card)) e.Graphics.FillPath(fill, path);
+            using (var path = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 16))
+            using (var fill = new SolidBrush(Theme.Card)) using (var line = new Pen(Theme.Border)) { e.Graphics.FillPath(fill, path); e.Graphics.DrawPath(line, path); }
             base.OnPaint(e);
+        }
+    }
+    sealed class IconBadge : Control
+    {
+        readonly string icon; bool active;
+        public bool Active { get { return active; } set { if (active == value) return; active = value; Invalidate(); } }
+        public IconBadge(string name) { icon = name; BackColor = Theme.Card; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; int size = Height * 22 / 44;
+            using (var brush = new SolidBrush(active ? Theme.Accent : Theme.Input)) e.Graphics.FillEllipse(brush, 0, 0, Width - 1, Height - 1);
+            LucideAssets.Draw(e.Graphics, icon, new Rectangle((Width - size) / 2, (Height - size) / 2, size, size), active ? Theme.AccentText : Theme.Text);
         }
     }
     enum NavigationGlyph { None, Gear, Back, Monitor, Folder, Video, Audio, Keyboard, Windows, Update }
@@ -146,7 +158,7 @@ namespace ReplayLite
         public string Detail = "";
         public NavigationGlyph Glyph = NavigationGlyph.None;
         public string IconName = "";
-        public bool AttentionDot = false, Menu = false, Rail = false;
+        public bool AttentionDot = false, Menu = false, Selected = false; public int Radius = 10;
         public Color Fill { get { return fill; } set { if (fill == value) return; fill = value; Transition(); } }
         public bool Animating { get { return false; } }
         public ActionButton()
@@ -170,20 +182,14 @@ namespace ReplayLite
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = Theme.Round(new RectangleF(0, 0, Width, Height), 8))
+            using (var path = Theme.Round(new RectangleF(0, 0, Width, Height), Math.Min(Height / 2f, Radius * e.Graphics.DpiX / 96f)))
             using (var brush = new SolidBrush(current)) e.Graphics.FillPath(brush, path);
             var color = Enabled ? ForeColor : Theme.Muted;
             const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            if (Rail)
-            {
-                int size = (int)Math.Round(20 * e.Graphics.DpiX / 96f), top = Height / 9;
-                LucideAssets.Draw(e.Graphics, IconName, new Rectangle((Width - size) / 2, top, size, size), color);
-                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(0, top + size + 3, Width, Height - top - size - 3), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-            }
-            else if (Menu)
+            if (Menu)
             {
                 int size = (int)Math.Round(18 * e.Graphics.DpiX / 96f), left = size * 2 / 3;
-                LucideAssets.Draw(e.Graphics, IconName, new Rectangle(left, (Height - size) / 2, size, size), color);
+                LucideAssets.Draw(e.Graphics, IconName, new Rectangle(left, (Height - size) / 2, size, size), Selected ? Theme.Accent : color);
                 TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left + size + left / 2, 0, Width - size - 2 * left + 4, Height), color, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
             else if (Image != null) e.Graphics.DrawImage(Image, ClientRectangle);
@@ -219,7 +225,7 @@ namespace ReplayLite
             float y = (Height - 22) / 2f;
             using (var path = Theme.Round(new RectangleF(Width - 44, y, 42, 22), 11))
             using (var brush = new SolidBrush(Enabled && Checked ? Theme.Accent : Theme.Input)) e.Graphics.FillPath(brush, path);
-            using (var brush = new SolidBrush(Enabled ? (Checked ? Theme.Background : Theme.Muted) : Theme.Border)) e.Graphics.FillEllipse(brush, Width - (Checked ? 21 : 41), y + 3, 16, 16);
+            using (var brush = new SolidBrush(Enabled ? (Checked ? Color.White : Theme.Muted) : Theme.Border)) e.Graphics.FillEllipse(brush, Width - (Checked ? 21 : 41), y + 3, 16, 16);
             var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
             int textWidth = Width - (HelpIcon ? 75 : 53);
             TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(0, 0, textWidth, Height), Enabled ? ForeColor : Theme.Muted, flags);

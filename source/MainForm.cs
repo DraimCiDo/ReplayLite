@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -36,7 +37,7 @@ namespace ReplayLite
         readonly TextBox folder = new TextBox();
         readonly ActionButton start = new ActionButton(), save = new ActionButton(), browse = new ActionButton(), openFolder = new ActionButton();
         readonly Panel recordingPage = new Panel(), settingsPage = new Panel();
-        readonly ActionButton settingsGear = new ActionButton(), settingsBack = new ActionButton();
+        readonly ActionButton settingsBack = new ActionButton();
         readonly Label pageHeading = new ThemeLabel(); bool settingsOpen;
         readonly Label settingsNote = new ThemeLabel(), videoSummary = new ThemeLabel();
         readonly string appVersion = typeof(MainForm).Assembly.GetName().Version.ToString(3);
@@ -58,27 +59,28 @@ namespace ReplayLite
         public MainForm(bool launchInTray = false, bool testMode = false)
         {
             startInTray = launchInTray; testing = testMode; L.SetLanguage(settings.Language); Theme.TranslateText = L.T; Theme.SetPalette(settings.Palette);
-            Text = "ReplayLite v" + appVersion; ClientSize = new Size(1040, 648); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
+            Text = "ReplayLite v" + appVersion; ClientSize = new Size(1136, 644); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen; BackColor = Theme.Background; ForeColor = Theme.Text; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.None;
             RebuildBranding(); DoubleBuffered = true;
-            header.SetBounds(0, 0, 1040, 64); sidebar.SetBounds(0, 64, 84, 512); dock.SetBounds(0, 576, 1040, 72); header.BackColor = sidebar.BackColor = dock.BackColor = Theme.Card; Controls.AddRange(new Control[] { header, sidebar, dock });
-            appLogo.SetBounds(22, 12, 40, 40); appLogo.SizeMode = PictureBoxSizeMode.Zoom; appLogo.BackColor = Theme.Card; appLogo.AccessibleName = "ReplayLite"; header.Controls.Add(appLogo);
-            appName.Text = "ReplayLite"; appName.VersionText = "v" + appVersion; appName.SetBounds(74, 0, 134, 64); appName.Font = new Font("Segoe UI", 15, FontStyle.Bold); appName.BackColor = Theme.Card; appName.ForeColor = Theme.Text; header.Controls.Add(appName);
-            badge.SetBounds(866, 16, 150, 32); header.Controls.Add(badge);
-            StyleButton(settingsBack, "", header, 232, 14, 36, 36, false); settingsBack.Glyph = NavigationGlyph.Back; settingsBack.AccessibleName = L.T("Назад"); settingsBack.Fill = Theme.Card;
-            pageHeading.SetBounds(232, 14, 600, 36); pageHeading.TextAlign = ContentAlignment.MiddleLeft; pageHeading.Font = new Font("Segoe UI", 15); pageHeading.ForeColor = Theme.Text; pageHeading.BackColor = Theme.Card; pageHeading.AutoEllipsis = true; header.Controls.Add(pageHeading);
-            NavigationButton(recordButton, "video", L.T("Запись"), 8); NavigationButton(libraryButton, "clapperboard", L.T("Повторы"), 70); NavigationButton(highlightsButton, "mark-kill", L.T("Хайлайты"), 132); NavigationButton(settingsGear, "settings", L.T("Настройки"), 194);
-            NavigationButton(update, "download", L.T("Обновления"), 446); update.AccessibleName = L.T("Проверить обновления"); update.Click += async delegate { await OpenUpdates(); };
-            recordButton.Click += delegate { ShowSettings(false); }; settingsGear.Click += delegate { ShowSettings(true); }; settingsBack.Click += delegate { NavigateBack(); };
+            sidebar.SetBounds(0, 0, 200, 644); sidebar.BackColor = Theme.Background; Controls.Add(sidebar); var divider = new Panel { BackColor = Theme.Border }; divider.SetBounds(199, 0, 1, 644); sidebar.Controls.Add(divider);
+            appLogo.SetBounds(18, 20, 30, 30); appLogo.SizeMode = PictureBoxSizeMode.Zoom; appLogo.BackColor = Theme.Background; appLogo.AccessibleName = "ReplayLite"; sidebar.Controls.Add(appLogo);
+            appName.Text = "ReplayLite"; appName.VersionText = "v" + appVersion; appName.SetBounds(56, 10, 134, 48); appName.Font = new Font("Segoe UI", 13, FontStyle.Bold); appName.BackColor = Theme.Background; appName.ForeColor = Theme.Text; sidebar.Controls.Add(appName);
+            NavigationCaption(L.T("Запись и клипы"), 72); NavigationButton(recordButton, "video", L.T("Запись"), 94); NavigationButton(libraryButton, "clapperboard", L.T("Повторы"), 130); NavigationButton(highlightsButton, "mark-kill", L.T("Хайлайты"), 166);
+            NavigationCaption(L.T("Настройки"), 216); for (int i = 0; i < settingsTitles.Length; i++) { int tab = i; var item = new ActionButton(); NavigationButton(item, SettingsIcons[i], L.T(settingsTitles[i]), 238 + 36 * SettingsOrder[i]); item.Click += delegate { ShowSettings(true); SelectSettingsTab(tab); }; settingsTabs.Add(item); }
+            NavigationButton(update, "download", L.T("Обновления"), 596); update.AccessibleName = L.T("Проверить обновления"); update.Click += async delegate { await OpenUpdates(); };
+            recordButton.Click += delegate { ShowSettings(false); }; settingsBack.Click += delegate { NavigateBack(); };
             libraryButton.Click += delegate { if (player != null && !highlightsView) ClosePlayer(); else ShowLibrary(); }; highlightsButton.Click += delegate { if (player != null && highlightsView) ClosePlayer(); else ShowLibrary(true); };
-            foreach (var page in new[] { recordingPage, libraryPage, settingsPage }) { page.SetBounds(108, 80, 908, 484); page.BackColor = Theme.Background; page.Visible = page == recordingPage; Controls.Add(page); }
+            dock.SetBounds(214, 14, 908, 86); Controls.Add(dock); badge.SetBounds(972, 110, 150, 28); badge.BackColor = Theme.Background; Controls.Add(badge);
+            StyleButton(settingsBack, "", this, 214, 106, 36, 36, false); settingsBack.Glyph = NavigationGlyph.Back; settingsBack.AccessibleName = L.T("Назад"); settingsBack.Fill = Theme.Background; settingsBack.Radius = 18;
+            pageHeading.SetBounds(214, 106, 700, 36); pageHeading.TextAlign = ContentAlignment.MiddleLeft; pageHeading.Font = new Font("Segoe UI", 15, FontStyle.Bold); pageHeading.ForeColor = Theme.Text; pageHeading.BackColor = Theme.Background; pageHeading.AutoEllipsis = true; Controls.Add(pageHeading);
+            foreach (var page in new[] { recordingPage, libraryPage, settingsPage }) { page.SetBounds(214, 148, 908, 484); page.BackColor = Theme.Background; page.Visible = page == recordingPage; Controls.Add(page); }
 
-            state.SetBounds(24, 9, 362, 24); state.Font = new Font("Segoe UI", 11, FontStyle.Bold); state.ForeColor = Theme.Text; state.BackColor = Theme.Card; state.AutoEllipsis = true; dock.Controls.Add(state);
-            stateDetail.SetBounds(24, 34, 362, 32); stateDetail.Font = new Font("Segoe UI", 8); stateDetail.ForeColor = Theme.Muted; stateDetail.BackColor = Theme.Card; stateDetail.AutoEllipsis = true; dock.Controls.Add(stateDetail);
-            bufferValue.SetBounds(404, 14, 188, 22); bufferValue.Font = new Font("Segoe UI", 10, FontStyle.Bold); bufferValue.ForeColor = Theme.Text; bufferValue.BackColor = Theme.Card; dock.Controls.Add(bufferValue); progress.SetBounds(404, 43, 188, 6); dock.Controls.Add(progress);
-            StyleButton(markButton, "", dock, 608, 16, 40, 40, false); markButton.IconName = "bookmark"; markButton.AccessibleName = L.T("Поставить метку"); markButton.Enabled = false; markButton.Click += delegate { MarkMoment(); };
-            StyleButton(start, L.T("Начать запись"), dock, 656, 16, 148, 40, false); start.Font = new Font("Segoe UI", 9, FontStyle.Bold);
-            StyleButton(save, L.T("Сохранить повтор"), dock, 816, 10, 200, 52, true); save.Enabled = false;
+            state.SetBounds(20, 10, 300, 24); state.Font = new Font("Segoe UI", 11, FontStyle.Bold); state.ForeColor = Theme.Text; state.BackColor = Theme.Card; state.AutoEllipsis = true; dock.Controls.Add(state);
+            stateDetail.SetBounds(20, 35, 300, 45); stateDetail.Font = new Font("Segoe UI", 8); stateDetail.ForeColor = Theme.Muted; stateDetail.BackColor = Theme.Card; stateDetail.AutoEllipsis = true; dock.Controls.Add(stateDetail);
+            bufferValue.SetBounds(336, 20, 158, 24); bufferValue.Font = new Font("Segoe UI", 11, FontStyle.Bold); bufferValue.ForeColor = Theme.Text; bufferValue.BackColor = Theme.Card; dock.Controls.Add(bufferValue); progress.SetBounds(336, 54, 158, 6); dock.Controls.Add(progress);
+            StyleButton(markButton, "", dock, 512, 22, 42, 42, false); markButton.Radius = 21; markButton.IconName = "bookmark"; markButton.AccessibleName = L.T("Поставить метку"); markButton.Enabled = false; markButton.Click += delegate { MarkMoment(); };
+            StyleButton(start, L.T("Начать запись"), dock, 566, 22, 142, 42, false); start.Radius = 21; start.Fill = Theme.Text; start.ForeColor = Theme.Background; start.Font = new Font("Segoe UI", 9, FontStyle.Bold);
+            StyleButton(save, L.T("Сохранить повтор"), dock, 720, 16, 172, 54, true); save.Radius = 18; save.Enabled = false;
             start.Click += async delegate { await Toggle(); }; save.Click += async delegate { await SaveReplay(); };
             BuildHome();
 
@@ -109,14 +111,14 @@ namespace ReplayLite
         internal static float ForcedScale;
         void ScaleUi()
         {
-            using (var screen = Graphics.FromHwnd(IntPtr.Zero)) uiScale = screen.DpiX / 96f; if (uiScale > 1) { var area = Screen.PrimaryScreen.WorkingArea; uiScale = Math.Max(1, Math.Min(uiScale, Math.Min(area.Width / 1056f, area.Height / 690f))); }
+            using (var screen = Graphics.FromHwnd(IntPtr.Zero)) uiScale = screen.DpiX / 96f; if (uiScale > 1) { var area = Screen.PrimaryScreen.WorkingArea; uiScale = Math.Max(1, Math.Min(uiScale, Math.Min(area.Width / 1152f, area.Height / 684f))); }
             if (ForcedScale > 0) uiScale = ForcedScale; if (Math.Abs(uiScale - 1) < .01f) { uiScale = 1; return; } var size = ClientSize; Scale(new SizeF(uiScale, uiScale)); ClientSize = new Size((int)Math.Round(size.Width * uiScale), (int)Math.Round(size.Height * uiScale));
         }
         CardPanel Card(Control parent, int x, int y, int width, int height) { var card = new CardPanel(); card.SetBounds(x, y, width, height); parent.Controls.Add(card); return card; }
         Label LabelAt(Control parent, string text, int x, int y, int width, int height, float size, bool bold, Color color)
         { var label = new ThemeLabel { Text = text, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular), ForeColor = color, BackColor = parent == this ? Theme.Background : Theme.Card, AutoEllipsis = true }; label.SetBounds(x, y, width, height); parent.Controls.Add(label); return label; }
         void Metric(Control card, Label value, string title, int y)
-        { LabelAt(card, title, 24, y + 4, 130, 20, 9, false, Theme.Muted); value.SetBounds(160, y, 152, 26); value.TextAlign = ContentAlignment.MiddleRight; value.Font = new Font("Segoe UI", 12, FontStyle.Bold); value.ForeColor = Theme.Text; value.BackColor = Theme.Card; value.Text = "—"; card.Controls.Add(value); }
+        { LabelAt(card, title, 18, y + 4, 106, 20, 9, false, Theme.Muted); value.SetBounds(112, y, 90, 26); value.TextAlign = ContentAlignment.MiddleRight; value.Font = new Font("Segoe UI", 11, FontStyle.Bold); value.ForeColor = Theme.Text; value.BackColor = Theme.Card; value.Text = "—"; card.Controls.Add(value); }
         int SelectedSeconds { get { return duration.SelectedIndex == 0 ? 30 : duration.SelectedIndex == 2 ? 300 : duration.SelectedIndex == 3 ? 600 : 120; } }
         static string ClockTime(double seconds) { return TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture); }
         bool SelectedMonitorSupported { get { return display.SelectedIndex >= 0 && display.SelectedIndex < monitors.Count && monitors[display.SelectedIndex].CanCapture; } }
@@ -126,16 +128,15 @@ namespace ReplayLite
             CancelHotkeyCapture(); if (show) CancelRecent();
             CloseSettingsPopups(); settingsOpen = show;
             if (show && advancedOptions == null) BuildAdvancedSettings();
-            foreach (var tab in settingsTabs) tab.Visible = show;
             recordingPage.Visible = !show; settingsPage.Visible = show; libraryPage.Visible = false;
             UpdateNavigation(); if (!show) RefreshRecent();
         }
         void UpdateNavigation()
         {
-            foreach (var item in new[] { recordButton, libraryButton, highlightsButton, settingsGear })
+            foreach (var item in new[] { recordButton, libraryButton, highlightsButton }.Concat(settingsTabs))
             {
-                bool active = item == (libraryOpen ? highlightsView ? highlightsButton : libraryButton : settingsOpen ? settingsGear : recordButton);
-                item.Fill = active ? Theme.Mix(Theme.Card, Theme.Accent, .16f) : Theme.Card; item.ForeColor = active ? Theme.Accent : Theme.Muted; item.Invalidate();
+                bool active = item == (libraryOpen ? highlightsView ? highlightsButton : libraryButton : settingsOpen ? settingsTabs[settingsTab] : recordButton);
+                item.Selected = active; item.Fill = active ? Theme.Input : Theme.Background; item.ForeColor = Theme.Text; item.Invalidate();
             }
             settingsBack.Visible = libraryOpen && player != null; RefreshUpdateIndicator(false);
             pageHeading.Text = libraryOpen ? (player != null ? player.Filename : L.T(highlightsView ? "Хайлайты" : "Повторы")) : settingsOpen ? L.T(settingsTitles[settingsTab]) : L.T("Запись");
@@ -644,7 +645,7 @@ namespace ReplayLite
             report.AppendLine("SHUTDOWN_QUERY_BLOCKS_CAPTURE_AND_ERRORS_CANCEL_RESUMES: PASS");
             report.AppendLine("CONFIRMED_SHUTDOWN_STOPS_CHILDREN_AND_TRAY_SYNCHRONOUSLY: PASS");
             var newer = new ReleaseInfo { Version = new Version(99, 1, 2, 0) };
-            if (!SetAvailableRelease(newer) || !trayUpdate.Available || !update.Text.Contains("99.1.2") || !update.AttentionDot || tray.Icon != icons[(int)TrayState.Update] || appLogo.Image != brand || update.Parent != sidebar || update.Top <= settingsGear.Bottom || update.Bottom > sidebar.Height || SetAvailableRelease(newer)) throw new Exception("Separate update button or deduplicated notice missing.");
+            if (!SetAvailableRelease(newer) || !trayUpdate.Available || !update.Text.Contains("99.1.2") || !update.AttentionDot || tray.Icon != icons[(int)TrayState.Update] || appLogo.Image != brand || update.Parent != sidebar || update.Top <= settingsTabs[5].Bottom || update.Bottom > sidebar.Height || SetAvailableRelease(newer)) throw new Exception("Separate update button or deduplicated notice missing.");
             var updateMenu = (RoundedMenu)tray.ContextMenuStrip; updateMenu.Show(this, new Point(30, 100)); await Task.Delay(25); VerifyMenuForTest(updateMenu, true, 6); updateMenu.Close();
             if (SetAvailableRelease(new ReleaseInfo { Version = typeof(MainForm).Assembly.GetName().Version }) || trayUpdate.Available || availableRelease != null || update.AttentionDot) throw new Exception("Current version offered as an update.");
             report.AppendLine("UPDATE_NOTICE_NEW_VERSION_ONLY_NO_DUPLICATE: PASS");

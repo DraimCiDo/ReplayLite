@@ -13,29 +13,30 @@ namespace ReplayLite
     {
         static readonly string[] AudioModes = { "both", "system", "none", "microphone" }, Resolutions = { "native", "1080", "720" };
         const int RecentCount = 4;
-        readonly Panel header = new Panel(), dock = new Panel(); readonly ActionButton highlightsButton = new ActionButton(), gameSetup = new ActionButton(), allReplays = new ActionButton();
+        readonly CardPanel dock = new CardPanel(); readonly IconBadge gameBadge = new IconBadge("gamepad-2"), autoBadge = new IconBadge("video"); readonly ActionButton highlightsButton = new ActionButton(), gameSetup = new ActionButton(), allReplays = new ActionButton();
         readonly Label gameTitle = new ThemeLabel(), recentEmpty = new ThemeLabel(); readonly List<ClipCard> recentCards = new List<ClipCard>();
         CancellationTokenSource recentCancel; Task recentLoading = Task.FromResult(0); string recentKey = ""; bool previewRecent;
         void BuildHome()
         {
-            var now = Card(recordingPage, 0, 0, 560, 212);
-            gameTitle.SetBounds(24, 18, 512, 34); gameTitle.Font = new Font("Segoe UI", 17, FontStyle.Bold); gameTitle.ForeColor = Theme.Text; gameTitle.BackColor = Theme.Card; gameTitle.AutoEllipsis = true; now.Controls.Add(gameTitle);
-            gameStatus.SetBounds(24, 56, 512, 20); gameStatus.Font = new Font("Segoe UI", 9); gameStatus.ForeColor = Theme.Muted; gameStatus.BackColor = Theme.Card; gameStatus.AutoEllipsis = true; now.Controls.Add(gameStatus);
-            videoSummary.SetBounds(24, 84, 512, 38); videoSummary.Font = new Font("Segoe UI", 9); videoSummary.ForeColor = Theme.Text; videoSummary.BackColor = Theme.Card; videoSummary.AutoEllipsis = true; now.Controls.Add(videoSummary);
-            StyleButton(gameSetup, L.T("Настроить игру"), now, 24, 154, 170, 36, false); gameSetup.IconName = "gamepad-2"; gameSetup.Menu = true; gameSetup.Font = new Font("Segoe UI", 9); gameSetup.Click += delegate { OpenGameSettings(); };
-            autoGame.Text = autoGame.AccessibleName = L.T("Включать запись с игрой"); autoGame.Checked = settings.AutoGame; autoGame.Font = new Font("Segoe UI", 10); autoGame.BackColor = Theme.Card; autoGame.ForeColor = Theme.Text; autoGame.HelpIcon = true; autoGame.SetBounds(230, 156, 306, 32); now.Controls.Add(autoGame);
+            var now = Card(recordingPage, 0, 0, 380, 190); gameBadge.SetBounds(20, 18, 44, 44); now.Controls.Add(gameBadge);
+            gameTitle.SetBounds(20, 76, 340, 28); gameTitle.Font = new Font("Segoe UI", 13, FontStyle.Bold); gameTitle.ForeColor = Theme.Text; gameTitle.BackColor = Theme.Card; gameTitle.AutoEllipsis = true; now.Controls.Add(gameTitle);
+            gameStatus.SetBounds(20, 105, 340, 20); gameStatus.Font = new Font("Segoe UI", 9); gameStatus.ForeColor = Theme.Muted; gameStatus.BackColor = Theme.Card; gameStatus.AutoEllipsis = true; now.Controls.Add(gameStatus);
+            videoSummary.SetBounds(20, 134, 340, 38); videoSummary.Font = new Font("Segoe UI", 9); videoSummary.ForeColor = Theme.Text; videoSummary.BackColor = Theme.Card; videoSummary.AutoEllipsis = true; now.Controls.Add(videoSummary);
+            StyleButton(gameSetup, "", now, 324, 18, 38, 38, false); gameSetup.Radius = 19; gameSetup.IconName = "settings"; gameSetup.AccessibleName = L.T("Настроить игру"); Tip(gameSetup, L.T("Настроить игру")); gameSetup.Click += delegate { OpenGameSettings(); };
+            var auto = Card(recordingPage, 392, 0, 284, 190); autoBadge.SetBounds(20, 18, 44, 44); auto.Controls.Add(autoBadge); LabelAt(auto, L.T("Буфер включится, когда откроется игра, и выключится через минуту после выхода."), 20, 118, 244, 54, 9, false, Theme.Muted);
+            autoGame.Text = autoGame.AccessibleName = L.T("Включать запись с игрой"); autoGame.Checked = settings.AutoGame; autoGame.Font = new Font("Segoe UI", 9, FontStyle.Bold); autoGame.BackColor = Theme.Card; autoGame.ForeColor = Theme.Text; autoGame.HelpIcon = true; autoGame.SetBounds(20, 78, 246, 32); auto.Controls.Add(autoGame);
             Tip(autoGame, L.T("Когда на экране появится игра, буфер включится сам. Через минуту после выхода из неё он выключится. Включённая вручную запись не останавливается."));
             autoGame.CheckedChanged += delegate
             {
-                bool previous = settings.AutoGame; settings.AutoGame = autoGame.Checked; if (previous == settings.AutoGame) return;
-                if (!testing) try { settings.Save(); } catch (Exception error) { settings.AutoGame = previous; autoGame.Checked = previous; gameStatus.Text = L.T("Не удалось сохранить: ") + error.Message; return; }
+                bool previous = settings.AutoGame; settings.AutoGame = autoGame.Checked; if (previous == settings.AutoGame) return; autoBadge.Active = autoGame.Checked;
+                if (!testing) try { settings.Save(); } catch (Exception error) { settings.AutoGame = previous; autoGame.Checked = autoBadge.Active = previous; gameStatus.Text = L.T("Не удалось сохранить: ") + error.Message; return; }
                 if (settings.AutoGame && games != null) { handledGame = 0; games.CheckNow(); }
             };
-            var load = Card(recordingPage, 572, 0, 336, 212); Metric(load, cpuValue, L.T("Процессор"), 18); Metric(load, ramValue, L.T("Память"), 54); Metric(load, diskValue, L.T("Буфер на диске"), 90); diskValue.Text = L.T("0 МБ");
-            markStatus.SetBounds(24, 146, 288, 42); markStatus.Font = new Font("Segoe UI", 9); markStatus.ForeColor = Theme.Muted; markStatus.BackColor = Theme.Card; load.Controls.Add(markStatus);
-            var title = LabelAt(recordingPage, L.T("Последние повторы"), 0, 234, 500, 28, 12, true, Theme.Text); title.BackColor = Theme.Background; title.TextAlign = ContentAlignment.MiddleLeft;
-            StyleButton(allReplays, L.T("Все повторы"), recordingPage, 768, 230, 140, 34, false); allReplays.Font = new Font("Segoe UI", 9); allReplays.Click += delegate { ShowLibrary(); };
-            recentEmpty.SetBounds(0, 350, 908, 30); recentEmpty.TextAlign = ContentAlignment.MiddleCenter; recentEmpty.Font = new Font("Segoe UI", 10); recentEmpty.ForeColor = Theme.Muted; recentEmpty.BackColor = Theme.Background; recentEmpty.Text = L.T("Повторов пока нет. Сохраните первый клип."); recordingPage.Controls.Add(recentEmpty);
+            var load = Card(recordingPage, 688, 0, 220, 190); Metric(load, cpuValue, L.T("Процессор"), 16); Metric(load, ramValue, L.T("Память"), 50); Metric(load, diskValue, L.T("Буфер на диске"), 84); diskValue.Text = L.T("0 МБ");
+            markStatus.SetBounds(18, 134, 188, 38); markStatus.Font = new Font("Segoe UI", 8.5f); markStatus.ForeColor = Theme.Muted; markStatus.BackColor = Theme.Card; load.Controls.Add(markStatus);
+            var title = LabelAt(recordingPage, L.T("Последние повторы"), 0, 208, 500, 28, 11, true, Theme.Text); title.BackColor = Theme.Background; title.TextAlign = ContentAlignment.MiddleLeft;
+            StyleButton(allReplays, L.T("Все повторы"), recordingPage, 778, 204, 130, 32, false); allReplays.Radius = 16; allReplays.Font = new Font("Segoe UI", 9); allReplays.Click += delegate { ShowLibrary(); };
+            recentEmpty.SetBounds(0, 330, 908, 30); recentEmpty.TextAlign = ContentAlignment.MiddleCenter; recentEmpty.Font = new Font("Segoe UI", 10); recentEmpty.ForeColor = Theme.Muted; recentEmpty.BackColor = Theme.Background; recentEmpty.Text = L.T("Повторов пока нет. Сохраните первый клип."); recordingPage.Controls.Add(recentEmpty);
         }
         bool HomeVisible { get { return recordingPage.Visible && !libraryOpen && !settingsOpen && Visible && WindowState != FormWindowState.Minimized && !closing && !released; } }
         void CancelRecent() { if (recentCancel != null) recentCancel.Cancel(); }
@@ -48,7 +49,7 @@ namespace ReplayLite
                 var scan = await ClipLibrary.ScanAsync(settings.Folder, cancellation.Token); var index = clipIndex; await Task.Run(delegate { try { index.Apply(scan.Clips); } catch (IOException) { } catch (UnauthorizedAccessException) { } });
                 if (cancellation.IsCancellationRequested || !HomeVisible) return;
                 var latest = scan.Clips.OrderByDescending(clip => clip.Modified).Take(RecentCount).ToList(); string key = L.Language + string.Join("|", latest.Select(clip => clip.Path + clip.Length + clip.Favorite + clip.Kills)); recentEmpty.Visible = latest.Count == 0;
-                if (key != recentKey) { ClearCards(recentCards, recordingPage); recentKey = key; for (int i = 0; i < latest.Count; i++) AddCard(latest[i], recordingPage, recentCards, i, 272); }
+                if (key != recentKey) { ClearCards(recentCards, recordingPage); recentKey = key; for (int i = 0; i < latest.Count; i++) AddCard(latest[i], recordingPage, recentCards, i, 248); }
                 else return;
                 try { await LoadPreviews(recentCards, latest, cancellation.Token); } catch (OperationCanceledException) { recentKey = ""; throw; }
             }
