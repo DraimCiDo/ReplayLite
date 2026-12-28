@@ -23,17 +23,17 @@ namespace ReplayLite
             PaletteName = name;
             bool light = name == "light";
             bool ocean = name == "ocean", violet = name == "violet";
-            Background = light ? Color.FromArgb(238, 239, 234) : ocean ? Color.FromArgb(18, 26, 35) : violet ? Color.FromArgb(25, 23, 34) : Color.FromArgb(18, 26, 27);
-            Card = light ? Color.FromArgb(250, 250, 245) : ocean ? Color.FromArgb(28, 39, 51) : violet ? Color.FromArgb(36, 33, 47) : Color.FromArgb(27, 38, 39);
-            Input = light ? Color.FromArgb(227, 232, 222) : ocean ? Color.FromArgb(39, 53, 69) : violet ? Color.FromArgb(49, 44, 62) : Color.FromArgb(37, 50, 51);
-            Border = light ? Color.FromArgb(190, 202, 188) : ocean ? Color.FromArgb(58, 77, 96) : violet ? Color.FromArgb(74, 65, 91) : Color.FromArgb(58, 77, 75);
-            Text = light ? Color.FromArgb(35, 48, 40) : ocean ? Color.FromArgb(230, 237, 245) : violet ? Color.FromArgb(239, 234, 245) : Color.FromArgb(231, 239, 235);
-            Muted = light ? Color.FromArgb(82, 100, 87) : ocean ? Color.FromArgb(166, 182, 201) : violet ? Color.FromArgb(187, 176, 202) : Color.FromArgb(167, 185, 179);
-            Accent = light ? Color.FromArgb(54, 111, 86) : ocean ? Color.FromArgb(143, 188, 219) : violet ? Color.FromArgb(191, 171, 221) : Color.FromArgb(139, 204, 180);
-            AccentText = light ? Color.FromArgb(250, 250, 245) : Color.FromArgb(20, 33, 29);
-            Blue = light ? Color.FromArgb(48, 98, 138) : Color.FromArgb(154, 187, 218);
-            Gold = light ? Color.FromArgb(134, 96, 24) : Color.FromArgb(217, 194, 122);
-            Red = light ? Color.FromArgb(161, 57, 68) : Color.FromArgb(224, 153, 159);
+            Background = light ? Color.FromArgb(238, 241, 244) : ocean ? Color.FromArgb(14, 19, 27) : violet ? Color.FromArgb(20, 17, 27) : Color.FromArgb(17, 20, 22);
+            Card = light ? Color.FromArgb(254, 255, 255) : ocean ? Color.FromArgb(23, 31, 43) : violet ? Color.FromArgb(31, 27, 41) : Color.FromArgb(26, 30, 33);
+            Input = light ? Color.FromArgb(226, 231, 237) : ocean ? Color.FromArgb(35, 46, 62) : violet ? Color.FromArgb(45, 39, 59) : Color.FromArgb(38, 44, 48);
+            Border = light ? Color.FromArgb(199, 207, 217) : ocean ? Color.FromArgb(52, 67, 88) : violet ? Color.FromArgb(66, 58, 85) : Color.FromArgb(56, 64, 69);
+            Text = light ? Color.FromArgb(27, 33, 41) : ocean ? Color.FromArgb(234, 240, 248) : violet ? Color.FromArgb(240, 236, 247) : Color.FromArgb(235, 239, 240);
+            Muted = light ? Color.FromArgb(82, 92, 106) : ocean ? Color.FromArgb(157, 173, 194) : violet ? Color.FromArgb(178, 168, 196) : Color.FromArgb(159, 170, 176);
+            Accent = light ? Color.FromArgb(16, 112, 84) : ocean ? Color.FromArgb(110, 176, 255) : violet ? Color.FromArgb(184, 154, 255) : Color.FromArgb(92, 214, 168);
+            AccentText = light ? Color.FromArgb(250, 253, 252) : ocean ? Color.FromArgb(9, 22, 40) : violet ? Color.FromArgb(24, 14, 44) : Color.FromArgb(9, 32, 23);
+            Blue = light ? Color.FromArgb(31, 95, 168) : Color.FromArgb(137, 188, 247);
+            Gold = light ? Color.FromArgb(134, 96, 24) : Color.FromArgb(226, 197, 110);
+            Red = light ? Color.FromArgb(176, 42, 58) : Color.FromArgb(247, 138, 146);
         }
         public static GraphicsPath Round(RectangleF r, float radius)
         {
@@ -131,9 +131,8 @@ namespace ReplayLite
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 16))
-            using (var fill = new SolidBrush(Theme.Card)) using (var line = new Pen(Theme.Border))
-            { e.Graphics.FillPath(fill, path); e.Graphics.DrawPath(line, path); }
+            using (var path = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 10))
+            using (var fill = new SolidBrush(Theme.Card)) e.Graphics.FillPath(fill, path);
             base.OnPaint(e);
         }
     }
@@ -147,7 +146,7 @@ namespace ReplayLite
         public string Detail = "";
         public NavigationGlyph Glyph = NavigationGlyph.None;
         public string IconName = "";
-        public bool AttentionDot = false, Menu = false;
+        public bool AttentionDot = false, Menu = false, Rail = false;
         public Color Fill { get { return fill; } set { if (fill == value) return; fill = value; Transition(); } }
         public bool Animating { get { return false; } }
         public ActionButton()
@@ -171,11 +170,17 @@ namespace ReplayLite
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(BackColor); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = Theme.Round(new RectangleF(1, 1, Width - 2, Height - 2), 12))
+            using (var path = Theme.Round(new RectangleF(0, 0, Width, Height), 8))
             using (var brush = new SolidBrush(current)) e.Graphics.FillPath(brush, path);
             var color = Enabled ? ForeColor : Theme.Muted;
             const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            if (Menu)
+            if (Rail)
+            {
+                int size = (int)Math.Round(20 * e.Graphics.DpiX / 96f), top = Height / 9;
+                LucideAssets.Draw(e.Graphics, IconName, new Rectangle((Width - size) / 2, top, size, size), color);
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(0, top + size + 3, Width, Height - top - size - 3), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            }
+            else if (Menu)
             {
                 int size = (int)Math.Round(18 * e.Graphics.DpiX / 96f), left = size * 2 / 3;
                 LucideAssets.Draw(e.Graphics, IconName, new Rectangle(left, (Height - size) / 2, size, size), color);
@@ -187,10 +192,10 @@ namespace ReplayLite
             else if (Detail.Length == 0) TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, color, flags);
             else
             {
-                int y = Math.Max(4, (Height - 49) / 2);
-                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(8, y, Width - 16, 25), color, flags);
+                int y = Math.Max(4, (Height - 42) / 2);
+                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(6, y, Width - 12, 22), color, flags);
                 if (detailFont == null) detailFont = new Font("Segoe UI", 8.5f);
-                TextRenderer.DrawText(e.Graphics, Detail, detailFont, new Rectangle(8, y + 26, Width - 16, 22), color, flags);
+                TextRenderer.DrawText(e.Graphics, Detail, detailFont, new Rectangle(6, y + 22, Width - 12, 19), color, flags);
             }
             if (AttentionDot) using (var dot = new SolidBrush(Theme.Accent)) e.Graphics.FillEllipse(dot, Width - 10, 2, 8, 8);
             if (Focused && ShowFocusCues) { using (var path = Theme.Round(new RectangleF(4, 4, Width - 8, Height - 8), 9)) using (var pen = new Pen(Theme.Blue)) e.Graphics.DrawPath(pen, path); }

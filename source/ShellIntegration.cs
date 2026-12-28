@@ -82,7 +82,7 @@ namespace ReplayLite
         {
             if (confirm == null) confirm = () => MessageBox.Show(this, L.T("Отправить клип в корзину?\n") + entry.Name, "ReplayLite", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
             if (!confirm()) return;
-            ClipAction(entry, () => { if (recycle != null) recycle(entry.Path); else ShellIntegration.Recycle(entry.Path, Handle); libraryLoading = ReloadLibrary(); });
+            ClipAction(entry, () => { if (recycle != null) recycle(entry.Path); else ShellIntegration.Recycle(entry.Path, Handle); libraryLoading = ReloadClips(); });
         }
     }
 }

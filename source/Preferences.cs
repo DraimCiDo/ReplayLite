@@ -34,6 +34,8 @@ namespace ReplayLite
                 case "SaveSeries": if (bool.TryParse(value, out flag)) SaveSeries = flag; break;
                 case "SeparateTracks": if (bool.TryParse(value, out flag)) SeparateTracks = flag; break;
                 case "LimitStorage": if (bool.TryParse(value, out flag)) LimitStorage = flag; break;
+                case "WindowOnly": if (bool.TryParse(value, out flag)) WindowOnly = flag; break;
+                case "GameProfile": AddProfile(GameProfile.Parse(value)); break;
                 case "StorageLimitGb": if (int.TryParse(value, out number)) StorageLimitGb = Math.Max(1, Math.Min(2000, number)); break;
                 case "GameExecutables": if (GameCatalog.ValidExtra(value)) GameExecutables = value; break;
                 case "MarkModifiers": if (int.TryParse(value, out number)) MarkHotkey.Modifiers = (uint)number; break;
@@ -48,7 +50,7 @@ namespace ReplayLite
         {
             return new[] { "Container=" + Container, "FilenameTemplate=" + FilenameTemplate, "Codec=" + Codec, "RateControl=" + RateControl, "Resolution=" + Resolution, "Palette=" + Palette, "Language=" + Language,
                 "CheckUpdatesOnStartup=" + CheckUpdatesOnStartup, "CloseToTray=" + CloseToTray, "StartMinimized=" + StartMinimized, "FeedbackVolume=" + FeedbackVolume, "FeedbackTone=" + FeedbackTone,
-                "Highlights=" + Highlights, "SaveSeries=" + SaveSeries, "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key };
+                "Highlights=" + Highlights, "SaveSeries=" + SaveSeries, "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key, "WindowOnly=" + WindowOnly }.Concat(Profiles.Select(p => "GameProfile=" + p.Line)).ToArray();
         }
         internal void ValidatePreferences()
         {

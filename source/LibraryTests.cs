@@ -33,9 +33,9 @@ namespace ReplayLite
                 if (!broken) throw new Exception("Invalid media was reported as a valid preview.");
                 using (var canceled = new CancellationTokenSource()) { canceled.Cancel(); bool stopped = false; try { await ClipLibrary.Preview(entry, canceled.Token); } catch (OperationCanceledException) { stopped = true; } if (!stopped) throw new Exception("Preview ignores cancellation."); }
                 report.AppendLine("LIBRARY_FILTER_REAL_METADATA_THUMBNAIL_CORRUPT_AND_CANCEL: PASS");
-                for (int i = 0; i < 4; i++) File.Copy(good, Path.Combine(fixture, "Copy-" + i + ".mp4"));
+                for (int i = 0; i < 6; i++) File.Copy(good, Path.Combine(fixture, "Copy-" + i + ".mp4"));
                 clipIndex = new ClipIndex(Path.Combine(root, "index", "clips.tsv")); settings.Folder = folder.Text = fixture; ShowLibrary(); await libraryLoading;
-                if (recordingPage.Visible || settingsPage.Visible || !libraryOpen || clipCards.Count != 6 || settingsBack.Visible || pageHeading.Text != "Повторы" || !libraryNext.Enabled) throw new Exception("Library page navigation or pagination failed.");
+                if (recordingPage.Visible || settingsPage.Visible || !libraryOpen || clipCards.Count != 8 || settingsBack.Visible || pageHeading.Text != "Повторы" || !libraryNext.Enabled) throw new Exception("Library page navigation or pagination failed.");
                 var oldCard = new WeakReference(clipCards[0]); libraryIndex = 1; await LoadLibraryPage(); if (clipCards.Count != 1 || !libraryPrevious.Enabled || libraryNext.Enabled) throw new Exception("Last library page is invalid.");
                 libraryLoading = Task.FromResult(0); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); if (oldCard.IsAlive) throw new Exception("Disposed cards remain referenced after pagination.");
                 languageChoiceForLibraryTest("en"); await libraryLoading; if (pageHeading.Text != "Replays") throw new Exception("Library header did not translate.");

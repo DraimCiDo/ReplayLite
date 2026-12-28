@@ -39,6 +39,16 @@ namespace ReplayLite
             File.WriteAllText(file, "Seconds=120\nStorageLimitGb=-4\nMarkKey=0\n"); loaded = Settings.LoadFromFile(file);
             Check(!loaded.Highlights && !loaded.SaveSeries && !loaded.AutoGame && !loaded.SeparateTracks && !loaded.LimitStorage && loaded.StorageLimitGb == 1 && loaded.GameExecutables == "" && loaded.MarkHotkey.Same(KeyBinding.DefaultMark), "0.4 settings do not migrate to safe defaults.");
             report.AppendLine("NEW_PREFERENCES_ROUNDTRIP_AND_SAFE_MIGRATION: PASS");
+            saved = new Settings { WindowOnly = true };
+            Check(saved.Remember(@"D:\Игры\Game One.EXE", "Игра | 1") && !saved.Remember(@"E:\Other\game one.exe", "Повтор") && !saved.Remember("", "x") && saved.For(@"D:\Игры\Game One.EXE") == saved, "Game was not remembered once with shared settings.");
+            var profile = saved.Profiles[0]; profile.Enabled = true; profile.Seconds = 300; profile.Fps = 60; profile.Mbps = 21; profile.Audio = "system"; profile.Resolution = "720"; profile.WindowOnly = false; saved.SaveToFile(file); loaded = Settings.LoadFromFile(file); var own = loaded.For(@"X:\GAME ONE.exe");
+            Check(loaded.WindowOnly && loaded.Profiles.Count == 1 && own != loaded && own.Seconds == 300 && own.Fps == 60 && own.Mbps == 21 && own.Audio == "system" && own.Resolution == "720" && !own.WindowOnly && loaded.Seconds == 120 && loaded.WindowOnly && loaded.For("other.exe") == loaded && loaded.For(null) == loaded, "Game settings failed round-trip or changed shared settings.");
+            File.WriteAllText(file, "Seconds=30\nGameProfile=\nGameProfile=a.exe|1|2\nGameProfile=c.exe|1|60|60|8|evil|native|0|C\nGameProfile=d.exe|1|99999|45|900|none|1080|1|D\nGameProfile=d.exe|0|30|30|8|both|native|0|Copy\n"); loaded = Settings.LoadFromFile(file); own = loaded.For("d.exe");
+            Check(loaded.Seconds == 30 && loaded.Profiles.Count(item => item.File == "d.exe") == 1 && loaded.Profile("c.exe") == null && own.Seconds == 600 && own.Fps == 30 && own.Mbps == 30 && own.WindowOnly, "Damaged game settings were trusted.");
+            for (int i = 0; i < 150; i++) loaded.Remember("game" + i + ".exe", "Game"); Check(loaded.Profiles.Count == 100 && loaded.Profile("d.exe") != null && loaded.Profile("game149.exe") != null, "Game list is not bounded.");
+            foreach (var size in new[] { new[] { 2560, 1440, 1920, 1080, 1280, 720 }, new[] { 1920, 1080, 1920, 1080, 1280, 720 }, new[] { 3440, 1440, 1920, 804, 1280, 536 }, new[] { 1081, 1921, 608, 1080, 404, 720 }, new[] { 801, 601, 800, 600, 800, 600 } })
+            { var source = new Size(size[0], size[1]); var full = GameWindows.Fit(source, "1080"); var small = GameWindows.Fit(source, "720"); Check(Math.Abs(full.Width - size[2]) <= 2 && Math.Abs(full.Height - size[3]) <= 2 && Math.Abs(small.Width - size[4]) <= 2 && Math.Abs(small.Height - size[5]) <= 2 && (full.Width | full.Height | small.Width | small.Height) % 2 == 0, "Wrong output size: " + source + full + small); }
+            report.AppendLine("GAME_SETTINGS_ROUNDTRIP_ISOLATION_DAMAGE_LIMIT_AND_OUTPUT_SIZES: PASS");
         }
         static ClipEntry Entry(string path) { var info = new FileInfo(path); return new ClipEntry { Path = info.FullName, Name = info.Name, Length = info.Length, Modified = info.LastWriteTimeUtc }; }
         internal static void Index(StringBuilder report, string root)
@@ -147,9 +157,15 @@ namespace ReplayLite
                 CancelHotkeyCapture(); if (markHotkey.CaptureHookActive) throw new Exception("Mark shortcut left a keyboard hook."); markHotkey.BeginCapture();
                 if (!markHotkey.Propose(new KeyBinding(6, Keys.F7)) || !Settings.Load().MarkHotkey.Same(new KeyBinding(6, Keys.F7)) || !markStatus.Text.Contains("F7")) throw new Exception("Mark shortcut did not persist.");
                 if (TryChangeHotkey(settings.MarkHotkey)) throw new Exception("Save shortcut accepted the mark shortcut.");
-                SelectSettingsTab(0); gameList.Text = "bad|name.exe"; SaveGameList(); if (settings.GameExecutables != "") throw new Exception("Invalid game list was applied."); gameList.Text = "MyGame.exe"; SaveGameList(); if (settings.GameExecutables != "MyGame.exe") throw new Exception("Game list was not applied."); gameList.Text = ""; SaveGameList();
+                SelectSettingsTab(6); gameList.Text = "bad|name.exe"; SaveGameList(); if (settings.GameExecutables != "") throw new Exception("Invalid game list was applied."); gameList.Text = "MyGame.exe"; SaveGameList(); if (settings.GameExecutables != "MyGame.exe") throw new Exception("Game list was not applied."); gameList.Text = ""; SaveGameList();
+                if (Selected == null || Selected.File != "mygame.exe" || profileOwn.Checked || profileFps.Enabled || !profileOwn.Enabled) throw new Exception("Listed game has no settings row."); profileOwn.Checked = true; if (!profileFps.Enabled) throw new Exception("Own settings stay locked.");
+                int common = settings.Seconds, commonFps = settings.Fps; profileDuration.SelectedIndex = 2; profileFps.SelectedIndex = 1; profileResolution.SelectedIndex = 2; profileRate.EditForTest(12); profileWindow.Checked = true; var own = settings.For(@"C:\x\MyGame.exe");
+                if (own.Seconds != 300 || own.Fps != 60 || own.Resolution != "720" || own.Mbps != 12 || !own.WindowOnly || settings.Seconds != common || settings.Fps != commonFps || settings.WindowOnly) throw new Exception("Game settings did not apply separately."); profileOwn.Checked = false; if (settings.For("mygame.exe") != settings || profileDuration.SelectedIndex == 2 && common != 300) throw new Exception("Shared settings were not restored."); settings.Profiles.Clear(); RefreshProfiles(); if (profileOwn.Enabled || profileChoice.Items.Count != 1) throw new Exception("Empty game list is not explained.");
                 systemEnabled.Checked = microphoneEnabled.Checked = separateTracks.Checked = true; limitStorage.Checked = true; storageLimit.EditForTest(75); if (!settings.SeparateTracks || !settings.LimitStorage || settings.StorageLimitGb != 75 || !storageLimit.Enabled) throw new Exception("New switches did not apply.");
-                microphoneEnabled.Checked = false; if (saveSeries.Enabled) throw new Exception("Streaks offered without highlights."); highlights.Checked = saveSeries.Checked = true; if (!saveSeries.Enabled || !settings.Highlights || !settings.SaveSeries) throw new Exception("Highlight switches did not apply."); highlights.Checked = saveSeries.Checked = false; if (separateTracks.Enabled) throw new Exception("Separate tracks offered for one source."); microphoneEnabled.Checked = true; separateTracks.Checked = limitStorage.Checked = false; if (storageLimit.Enabled) throw new Exception("Disabled storage limit stays editable."); storageLimit.EditForTest(50);
+                microphoneEnabled.Checked = false; if (separateTracks.Enabled) throw new Exception("Separate tracks offered for one source."); microphoneEnabled.Checked = true; separateTracks.Checked = limitStorage.Checked = false; if (storageLimit.Enabled) throw new Exception("Disabled storage limit stays editable."); storageLimit.EditForTest(50);
+                highlightsButton.PerformClick(); await libraryLoading; if (!highlightsView || !highlights.Visible || !saveSeries.Visible || librarySort.Visible || pageHeading.Text != "Хайлайты" || saveSeries.Enabled) throw new Exception("Highlights page is incomplete."); VerifyControlBoundsForTest(libraryPage);
+                highlights.Checked = saveSeries.Checked = true; if (!saveSeries.Enabled || !settings.Highlights || !settings.SaveSeries) throw new Exception("Highlight switches did not apply."); highlights.Checked = saveSeries.Checked = false; if (settings.Highlights || settings.SaveSeries) throw new Exception("Highlight switches did not turn off.");
+                libraryButton.PerformClick(); await libraryLoading; if (highlightsView || highlights.Visible || !librarySort.Visible || pageHeading.Text != "Повторы") throw new Exception("Replays page kept highlight controls."); ShowSettings(true);
             }
             finally { CancelHotkeyCapture(); settings.MarkHotkey = original; RegisterMarkHotkey(); if (existed) File.WriteAllBytes(file, stored); else if (File.Exists(file)) File.Delete(file); }
             using (var policy = new MainForm(true, true))
@@ -161,6 +177,19 @@ namespace ReplayLite
                 policy.GameExited(7); await policy.FinishGame(); if (policy.recorder == null || policy.currentGame != "") throw new Exception("Game exit stopped a manual recording.");
                 policy.gameStarted = true; await policy.FinishGame(); if (policy.recorder != null || policy.gameStarted) throw new Exception("Automatic recording survived the game.");
             }
+            using (var policy = new MainForm(true, true))
+            {
+                var handle = policy.Handle; policy.settings.WindowOnly = true; policy.waitGame = true; policy.SyncActions(); if (policy.start.Text != L.T("Не ждать игру") || policy.save.Enabled) throw new Exception("Waiting for a game is not shown.");
+                if (!policy.ShouldStartForGame(new GameInfo { Pid = 7, Name = "Game" })) throw new Exception("Waiting does not start with the game."); await policy.RefreshState(); if (!policy.waitGame || policy.recorder != null) throw new Exception("Waiting ended without a game.");
+                await policy.Toggle(); if (policy.waitGame || policy.recorder != null || policy.busy || policy.start.Text != L.T("Начать запись")) throw new Exception("Waiting cannot be cancelled.");
+                policy.game = new GameInfo { Pid = 7, Name = "Game", Path = "game.exe" }; string key = policy.RecordingKey(); policy.settings.Remember("game.exe", "Game"); if (policy.RecordingKey() != key) throw new Exception("Shared settings restart the buffer."); policy.settings.Profiles[0].Enabled = true; policy.settings.Profiles[0].Fps = 60; if (policy.RecordingKey() == key) throw new Exception("Own settings do not restart the buffer.");
+                policy.settings.Profiles[0].Enabled = policy.settings.WindowOnly = false; key = policy.RecordingKey(); policy.game = null; if (policy.RecordingKey() != key) throw new Exception("Ordinary recording restarts after a game.");
+            }
+            foreach (float scale in new[] { 1.25f, 1.5f })
+            {
+                ForcedScale = scale; try { using (var scaled = new MainForm(false, true)) { scaled.Show(); scaled.ShowSettings(true); VerifyControlBoundsForTest(scaled); for (int tab = 0; tab < 7; tab++) { scaled.SelectSettingsTab(tab); VerifyControlBoundsForTest(scaled.settingsPage); } scaled.ShowSettings(false); VerifyControlBoundsForTest(scaled); if (Math.Abs(scaled.save.Width - save.Width * scale) > 2) throw new Exception("Interface did not scale."); scaled.quitting = true; } } finally { ForcedScale = 0; }
+            }
+            report.AppendLine("WAIT_FOR_GAME_CANCEL_PROFILE_SWITCH_AND_SCALED_LAYOUT: PASS");
             int exited = 0; using (var watcher = new GameWatcher(this, () => "", info => { }, pid => exited = pid))
             using (var child = Recorder.Launch(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "ffmpeg.exe"), new[] { "-v", "error", "-re", "-f", "lavfi", "-i", "color=s=64x64:r=5", "-t", "1", "-f", "null", "-" }, home, null))
             { if (!watcher.HookActive || !watcher.Watch(child.Id) || watcher.WatchedPid != child.Id) throw new Exception("Game watcher is inactive."); int expected = child.Id; await Until(() => exited == expected, 6000, "Game exit was not reported."); if (watcher.WatchedPid != 0) throw new Exception("Finished game is still watched."); }
@@ -170,7 +199,9 @@ namespace ReplayLite
         {
             int total = clips.Count; librarySearch.Text = "second"; await Until(() => clips.Count == 1, 3000, "Search did not filter clips."); await libraryLoading; if (clipCards.Count != 1) throw new Exception("Search did not refresh cards.");
             librarySearch.Text = "нет такого"; await Until(() => clips.Count == 0, 3000, "Empty search failed."); await libraryLoading; if (clipCards.Count != 0 || libraryNext.Enabled) throw new Exception("Empty search keeps cards."); librarySearch.Text = ""; await Until(() => clips.Count == total, 3000, "Search did not reset."); await libraryLoading;
-            var item = clips.Find(clip => clip.Name == "Second.MP4"); RenameClip(item, "Переименован"); await libraryLoading; item = clips.Find(clip => clip.Name == "Переименован.MP4"); if (item == null || File.Exists(Path.Combine(settings.Folder, "Second.MP4"))) throw new Exception("Rename failed.");
+            var item = clips.Find(clip => clip.Name == "Copy-0.mp4"); clipIndex.Register(item.Path, "CS2", 3); ShowLibrary(true); await libraryLoading; if (clips.Count != 1 || clipCards.Count != 1 || clips[0].Kills != 3 || libraryEmpty.Visible) throw new Exception("Highlights page shows wrong replays.");
+            ShowLibrary(); await libraryLoading; if (clips.Count != total) throw new Exception("Replays page kept the highlight filter."); report.AppendLine("HIGHLIGHTS_PAGE_ONLY_REPLAYS_WITH_KILLS: PASS");
+            item = clips.Find(clip => clip.Name == "Second.MP4"); RenameClip(item, "Переименован"); await libraryLoading; item = clips.Find(clip => clip.Name == "Переименован.MP4"); if (item == null || File.Exists(Path.Combine(settings.Folder, "Second.MP4"))) throw new Exception("Rename failed.");
             clipIndex.SetFavorite(item, true); libraryFavorites.PerformClick(); await libraryLoading; if (clips.Count != 1 || clipCards.Count != 1) throw new Exception("Favourites filter failed."); libraryFavorites.PerformClick(); await libraryLoading; if (clips.Count != total) throw new Exception("Favourites filter did not reset.");
             report.AppendLine("LIBRARY_UI_SEARCH_EMPTY_RENAME_AND_FAVORITES: PASS");
         }
@@ -191,7 +222,7 @@ namespace ReplayLite
         }
         internal async Task CaptureScreensAsync(string root)
         {
-            testing = true; timer.Stop(); Hide(); TopMost = true; Location = new Point(20, 20); Show(); Activate(); string videos = Path.Combine(root, "Videos"), original = settings.Folder; Directory.CreateDirectory(videos); clipIndex = new ClipIndex(Path.Combine(root, "clips.tsv"));
+            testing = true; timer.Stop(); Hide(); TopMost = true; Location = new Point(20, 20); Show(); Activate(); previewRecent = true; string videos = Path.Combine(root, "Videos"), original = settings.Folder; Directory.CreateDirectory(videos); clipIndex = new ClipIndex(Path.Combine(root, "clips.tsv"));
             try
             {
                 var sources = new[] { "gradients=s=640x360:r=30:type=spiral:speed=.02:c0=0x10243a:c1=0x5bd4b0:c2=0x2a6f97:n=3", "gradients=s=640x360:r=30:c0=0x123a5a:c1=0x5bd4b0:x0=0:y0=0:x1=640:y1=360", "gradients=s=640x360:r=30:type=radial:speed=.02:c0=0xf2b880:c1=0x2b2140:n=2", "gradients=s=640x360:r=30:c0=0x3b1f5e:c1=0xe38b6d:x0=0:y0=360:x1=640:y1=0", "life=s=160x90:r=30:mold=10:life_color=0x5bd4b0:death_color=0x14202b,scale=640:360:flags=neighbor", "gradients=s=640x360:r=30:c0=0x0d2b45:c1=0x8d697a:x0=640:y0=0:x1=0:y1=360" };
@@ -204,15 +235,15 @@ namespace ReplayLite
                 }
                 foreach (string language in new[] { "ru", "en" })
                 {
-                    L.SetLanguage(language); ShowSettings(false); await PreviewRecording(true); SaveScreen(Path.Combine(root, language + "-main.png")); await PreviewRecording(false);
-                    ShowSettings(true); for (int tab = 0; tab < 6; tab++) { SelectSettingsTab(tab); await WaitForAnimationsAsync(); SaveScreen(Path.Combine(root, language + "-settings-" + tab + ".png")); }
-                    settings.Folder = folder.Text = videos; ShowLibrary(); await libraryLoading; if (!librarySearch.CueOnTop) throw new Exception("Search hint is hidden."); clipIndex.SetFavorite(clips[1], true); clipCards[1].RefreshStar(); SaveScreen(Path.Combine(root, language + "-library.png"));
+                    L.SetLanguage(language); settings.Folder = videos; ShowSettings(false); await recentLoading; await PreviewRecording(true); SaveScreen(Path.Combine(root, language + "-main.png")); await PreviewRecording(false); if (language == "ru") SaveScreen(Path.Combine(root, "ru-idle.png")); settings.Folder = original; settings.Remember("arcade.exe", L.T("Аркада")); settings.Profiles[0].Enabled = true; settings.Profiles[0].Fps = 60; settings.Profiles[0].Resolution = "1080"; settings.Profiles[0].WindowOnly = true;
+                    ShowSettings(true); for (int tab = 0; tab < 7; tab++) { SelectSettingsTab(tab); await WaitForAnimationsAsync(); SaveScreen(Path.Combine(root, language + "-settings-" + tab + ".png")); }
+                    settings.Folder = folder.Text = videos; ShowLibrary(); await libraryLoading; if (!librarySearch.CueOnTop) throw new Exception("Search hint is hidden."); clipIndex.SetFavorite(clips[1], true); clipCards[1].RefreshStar(); SaveScreen(Path.Combine(root, language + "-library.png")); ShowLibrary(true); await libraryLoading; SaveScreen(Path.Combine(root, language + "-highlights.png")); ShowLibrary(); await libraryLoading;
                     await OpenClip(clips[clips.Count - 1]); player.SetVolume(0); await Until(() => player.Frames >= 20 && player.HasRenderedFrame, 15000, "Preview did not play."); SaveScreen(Path.Combine(root, language + "-player.png"));
                     player.Pause(); await player.Completion; await player.SetEditing(true); await player.SelectRange(2, 8.5); SaveScreen(Path.Combine(root, language + "-editor.png")); ClosePlayer(); await libraryLoading; settings.Folder = folder.Text = original;
                 }
-                foreach (string palette in new[] { "ocean", "violet", "light" }) { L.SetLanguage("ru"); ApplyPalette(palette); ShowSettings(false); await PreviewRecording(true); SaveScreen(Path.Combine(root, palette + "-main.png")); await PreviewRecording(false); settings.Folder = videos; ShowLibrary(); await libraryLoading; SaveScreen(Path.Combine(root, palette + "-library.png")); settings.Folder = original; }
+                foreach (string palette in new[] { "ocean", "violet", "light" }) { L.SetLanguage("ru"); ApplyPalette(palette); settings.Folder = videos; ShowSettings(false); await recentLoading; await PreviewRecording(true); SaveScreen(Path.Combine(root, palette + "-main.png")); await PreviewRecording(false); settings.Folder = videos; ShowLibrary(); await libraryLoading; SaveScreen(Path.Combine(root, palette + "-library.png")); settings.Folder = original; }
             }
-            finally { CloseLibrary(); settings.Folder = original; }
+            finally { previewRecent = false; settings.Profiles.Clear(); CloseLibrary(); settings.Folder = original; }
         }
     }
 }

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -11,26 +13,40 @@ namespace ReplayLite
         readonly Panel sidebar = new Panel(); readonly ActionButton recordButton = new ActionButton(), markButton = new ActionButton();
         readonly ToggleSwitch autoGame = new ToggleSwitch(); readonly Label gameStatus = new ThemeLabel(), markStatus = new ThemeLabel(), markInfo = new ThemeLabel();
         readonly HotkeyBox markHotkey = new HotkeyBox(); bool markRegistered;
-        TextField gameList; ToggleSwitch limitStorage, separateTracks, highlights, saveSeries; RangeBox storageLimit;
+        TextField gameList; ToggleSwitch limitStorage, separateTracks, highlights, saveSeries, windowOnly, profileOwn, profileWindow; RangeBox storageLimit, profileRate;
+        SelectBox profileChoice, profileDuration, profileSound, profileFps, profileResolution; readonly List<GameProfile> profileItems = new List<GameProfile>();
         GameWatcher games; string currentGame = ""; bool gameStarted; int handledGame; DateTime gameStopAt = DateTime.MaxValue;
         GameInfo highlightGame; HighlightSource highlightSource; int highlightPid; string highlightState = ""; readonly KillSeries series = new KillSeries();
+        GameInfo game; bool waitGame, windowLostShown; string appliedKey;
+        string GamePath { get { return game == null ? null : game.Path; } }
+        string BufferText { get { var config = recorder != null ? recorder.Config : settings.For(GamePath); return config == settings ? duration.Text : L.T(DurationTitles[config.Seconds == 30 ? 0 : config.Seconds == 300 ? 2 : config.Seconds == 600 ? 3 : 1]); } }
+        static readonly string[] DurationTitles = { "30 секунд", "2 минуты", "5 минут", "10 минут" }; static readonly int[] Durations = { 30, 120, 300, 600 };
         void NavigationButton(ActionButton button, string icon, string text, int y)
-        { StyleButton(button, text, sidebar, 12, y, 176, 38, false); button.IconName = icon; button.Menu = true; button.AccessibleName = text; button.Fill = Theme.Card; button.Font = new Font("Segoe UI", 10); }
-        void InitializeGamePanels()
+        { StyleButton(button, text, sidebar, 6, y, 72, 58, false); button.IconName = icon; button.Rail = true; button.AccessibleName = text; button.Fill = Theme.Card; button.Font = new Font("Segoe UI", 8); }
+        string RecordingKey()
+        { var config = settings.For(GamePath); return config.CaptureKey + (config.WindowOnly ? "|" + (game == null ? 0 : game.Pid) : ""); }
+        async Task<bool> FollowGameWindow()
         {
-            var game = Card(recordingPage, 20, 268, 352, 112);
-            autoGame.Text = autoGame.AccessibleName = L.T("Включать запись с игрой"); autoGame.Checked = settings.AutoGame; autoGame.Font = new Font("Segoe UI", 10, FontStyle.Bold); autoGame.BackColor = Theme.Card; autoGame.ForeColor = Theme.Text; autoGame.HelpIcon = true; autoGame.SetBounds(18, 14, 316, 32); game.Controls.Add(autoGame);
-            Tip(autoGame, L.T("Когда на экране появится игра, буфер включится сам. Через минуту после выхода из неё он выключится. Включённая вручную запись не останавливается."));
-            gameStatus.SetBounds(18, 54, 316, 44); gameStatus.Font = new Font("Segoe UI", 9); gameStatus.ForeColor = Theme.Muted; gameStatus.BackColor = Theme.Card; game.Controls.Add(gameStatus);
-            autoGame.CheckedChanged += delegate
+            if (busy || saving || closing) return false;
+            if (recorder == null)
             {
-                bool previous = settings.AutoGame; settings.AutoGame = autoGame.Checked; if (previous == settings.AutoGame) return;
-                if (!testing) try { settings.Save(); } catch (Exception error) { settings.AutoGame = previous; autoGame.Checked = previous; gameStatus.Text = L.T("Не удалось сохранить: ") + error.Message; return; }
-                if (settings.AutoGame && games != null) { handledGame = 0; games.CheckNow(); }
-            };
-            var marks = Card(recordingPage, 388, 268, 352, 112);
-            StyleButton(markButton, L.T("Поставить метку"), marks, 18, 14, 316, 36, false); markButton.IconName = "bookmark"; markButton.Menu = true; markButton.Enabled = false; markButton.Click += delegate { MarkMoment(); };
-            markStatus.SetBounds(18, 60, 316, 40); markStatus.Font = new Font("Segoe UI", 9); markStatus.ForeColor = Theme.Muted; markStatus.BackColor = Theme.Card; marks.Controls.Add(markStatus);
+                if (!waitGame || highlightGame == null || GameWindows.Find(highlightGame.Pid) == IntPtr.Zero) return false;
+                await Toggle(true); return true;
+            }
+            if (appliedKey != null && gameStopAt == DateTime.MaxValue && appliedKey != RecordingKey())
+            { bool automatic = gameStarted; await Toggle(true); if (recorder == null) { await Toggle(true); gameStarted = automatic && recorder != null; } RefreshGamePanel(); return true; }
+            if (recorder.Window == IntPtr.Zero) return false;
+            if (recorder.WindowLost)
+            {
+                recoveryPending = false; if (DateTime.UtcNow >= series.SaveAt) { series.Clear(); await SaveReplay(true); if (recorder == null || closing || released) return true; }
+                IntPtr next = highlightGame == null ? IntPtr.Zero : GameWindows.Find(highlightGame.Pid);
+                if (next != IntPtr.Zero) { recorder.Window = next; windowLostShown = false; ScheduleRecovery(); return false; }
+                if (!windowLostShown) { windowLostShown = true; SetState(L.T("Окно игры закрыто")); }
+                if (Visible && WindowState != FormWindowState.Minimized) RefreshBufferMetrics(); return true;
+            }
+            if (!recoveryPending && recorder.WindowChanged()) ScheduleRecovery();
+            if (recorder.WindowBlack && trayState == TrayState.Recording) stateDetail.Text = L.T("Игра не отдаёт картинку окна. Включите в игре режим «без рамки»\nили выключите «Только окно игры».");
+            return false;
         }
         void InitializeMarkHotkey()
         {
@@ -110,14 +126,15 @@ namespace ReplayLite
                 if (request != highlightRequest) return; string message;
                 try { var libraries = HighlightConfig.Libraries(); if (enabled) { int count = HighlightConfig.Install(libraries); message = count == 0 ? L.T("CS2 и Dota 2 не найдены. League of Legends работает без настройки.") : L.T("Настроено игр Steam: ") + count + L.T(". Перезапустите их, если они открыты."); } else { HighlightConfig.Remove(libraries); message = ""; } }
                 catch (Exception error) { message = L.T("Не удалось настроить игру: ") + error.Message; }
-                try { BeginInvoke(new Action(delegate { if (request == highlightRequest && !released) advancedNote.Text = message; })); } catch (InvalidOperationException) { }
+                try { BeginInvoke(new Action(delegate { if (request == highlightRequest && !released && libraryBuilt && libraryOpen && highlightsView && message.Length > 0) libraryStatus.Text = message; })); } catch (InvalidOperationException) { }
             }, TaskScheduler.Default);
         }
         int highlightRequest; Task highlightSetup = Task.FromResult(0);
         void RefreshGamePanel()
         {
             SyncHighlights();
-            gameStatus.Text = currentGame.Length == 0 ? L.T("Игра не обнаружена.") : L.T("Игра: ") + currentGame + (highlightState.Length > 0 ? "\n" + highlightState : gameStarted ? "\n" + L.T("Запись включена автоматически.") : "");
+            gameTitle.Text = currentGame.Length == 0 ? L.T("Игра не запущена") : currentGame; gameSetup.Enabled = true;
+            gameStatus.Text = currentGame.Length == 0 ? L.T("Название появится, когда игра откроется.") : highlightState.Length > 0 ? highlightState : gameStarted ? L.T("Запись включена автоматически.") : L.T("Игра обнаружена.");
             RefreshMarkCount();
         }
         void StartGameWatcher()
@@ -125,31 +142,80 @@ namespace ReplayLite
             if (testing || games != null || released || closing || !IsHandleCreated) return;
             games = new GameWatcher(this, () => settings.GameExecutables, info => { var pending = GameStarted(info); }, GameExited); games.CheckNow();
         }
-        bool ShouldStartForGame(GameInfo info) { return settings.AutoGame && recorder == null && !busy && !closing && !updating && !Native.SessionEnding && handledGame != info.Pid; }
+        bool ShouldStartForGame(GameInfo info) { return recorder == null && !busy && !closing && !updating && !Native.SessionEnding && (waitGame || (settings.AutoGame && handledGame != info.Pid)); }
         async Task GameStarted(GameInfo info)
         {
-            currentGame = info.Name; highlightGame = info; gameStopAt = DateTime.MaxValue; if (recorder != null) recorder.Game = currentGame; RefreshGamePanel();
-            if (!ShouldStartForGame(info)) return; handledGame = info.Pid;
+            currentGame = info.Name; highlightGame = game = info; gameStopAt = DateTime.MaxValue; if (recorder != null) recorder.Game = currentGame; UpdateOptionsSummary();
+            if (settings.Remember(info.Path, info.Name)) { RefreshProfiles(); if (!testing) try { settings.Save(); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            if (recoveryPending) nextRecovery = DateTime.UtcNow;
+            if (!ShouldStartForGame(info)) return; handledGame = info.Pid; bool armed = waitGame;
             monitorRefresh = true; try { RefreshMonitors(); UpdateOptionsSummary(); } finally { monitorRefresh = false; }
-            await Toggle(true); gameStarted = recorder != null; RefreshGamePanel();
+            await Toggle(true); gameStarted = recorder != null && !armed; RefreshGamePanel();
         }
         void GameExited(int pid) { handledGame = 0; highlightGame = null; gameStopAt = DateTime.UtcNow.AddSeconds(60); RefreshGamePanel(); }
         async Task FinishGame()
         {
-            if (busy || saving || closing) return; gameStopAt = DateTime.MaxValue; currentGame = ""; highlightGame = null;
+            if (busy || saving || closing) return; gameStopAt = DateTime.MaxValue; currentGame = ""; highlightGame = game = null;
             if (recorder != null) recorder.Game = "";
-            if (gameStarted && recorder != null) await Toggle(true); gameStarted = false; RefreshGamePanel();
+            if (gameStarted && recorder != null) await Toggle(true); gameStarted = false; UpdateOptionsSummary();
         }
         void SaveGameList()
         {
             if (advancedSync || released || closing || gameList.Text == settings.GameExecutables) return;
             if (!GameCatalog.ValidExtra(gameList.Text)) { advancedNote.ForeColor = Theme.Red; advancedNote.Text = L.T("Недопустимый список игр — изменения не применены"); return; }
-            settings.GameExecutables = gameList.Text; AdvancedChanged(gameList, EventArgs.Empty); if (games != null) games.CheckNow();
+            settings.GameExecutables = gameList.Text; foreach (string item in GameCatalog.Extra(gameList.Text)) if (item.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) settings.Remember(item, Path.GetFileNameWithoutExtension(item)); RefreshProfiles(); AdvancedChanged(gameList, EventArgs.Empty); if (games != null) games.CheckNow();
         }
         void PickGame()
         {
             using (var dialog = new OpenFileDialog { Filter = "EXE|*.exe", Title = L.T("Выберите EXE игры") })
                 if (dialog.ShowDialog(this) == DialogResult.OK) { string name = Path.GetFileName(dialog.FileName); if (Array.IndexOf(GameCatalog.Extra(gameList.Text), name) < 0) gameList.Text = gameList.Text.Trim().TrimEnd(';') + (gameList.Text.Trim().Length == 0 ? "" : "; ") + name; SaveGameList(); }
+        }
+        void HighlightToggled(object sender, EventArgs e)
+        {
+            if (librarySync || released) return; bool changed = settings.Highlights != highlights.Checked; settings.Highlights = highlights.Checked; settings.SaveSeries = saveSeries.Checked; saveSeries.Enabled = highlights.Checked;
+            if (!testing) try { settings.Save(); } catch (Exception error) { libraryStatus.Text = L.T("Не удалось сохранить: ") + error.Message; }
+            if (changed) { HighlightsChanged(); RefreshGamePanel(); if (libraryEmpty != null) ShowEmptyText(); }
+        }
+        void ResetHighlights()
+        {
+            bool changed = settings.Highlights; settings.Highlights = settings.SaveSeries = false; if (libraryBuilt) { librarySync = true; try { highlights.Checked = saveSeries.Checked = saveSeries.Enabled = false; } finally { librarySync = false; } }
+            if (changed) HighlightsChanged();
+        }
+        GameProfile Selected { get { return profileChoice == null || profileItems.Count == 0 || profileChoice.SelectedIndex < 0 ? null : profileItems[profileChoice.SelectedIndex]; } }
+        void RefreshProfiles()
+        {
+            if (profileChoice == null) return; var selected = Selected ?? settings.Profile(GamePath); bool previous = advancedSync; advancedSync = true;
+            try
+            {
+                profileChoice.ClosePopup(); profileItems.Clear(); profileItems.AddRange(settings.Profiles.OrderBy(profile => profile.Name, StringComparer.CurrentCultureIgnoreCase)); profileChoice.Items.Clear();
+                if (profileItems.Count == 0) profileChoice.Items.Add("Игра появится после запуска"); else foreach (var profile in profileItems) profileChoice.Items.Add(profile);
+                profileChoice.SelectedIndex = Math.Max(0, profileItems.IndexOf(selected));
+            }
+            finally { advancedSync = previous; }
+            ShowProfile();
+        }
+        void SelectProfile(GameProfile profile) { int index = profileItems.IndexOf(profile); if (index >= 0) profileChoice.SelectedIndex = index; }
+        void ShowProfile()
+        {
+            var profile = Selected; bool previous = advancedSync; advancedSync = true;
+            try
+            {
+                var shown = profile; if (shown == null || !shown.Enabled) { shown = new GameProfile(); settings.CopyTo(shown); }
+                profileOwn.Checked = profile != null && profile.Enabled; profileDuration.SelectedIndex = Math.Max(0, Array.IndexOf(Durations, shown.Seconds)); profileSound.SelectedIndex = Array.IndexOf(AudioModes, shown.Audio); profileFps.SelectedIndex = shown.Fps == 60 ? 1 : 0;
+                profileResolution.SelectedIndex = Array.IndexOf(Resolutions, shown.Resolution); profileRate.Value = shown.Mbps; profileWindow.Checked = shown.WindowOnly;
+            }
+            finally { advancedSync = previous; }
+            ProfileInputs();
+        }
+        void ProfileInputs()
+        { bool own = Selected != null && Selected.Enabled; profileOwn.Enabled = Selected != null; foreach (var control in new Control[] { profileDuration, profileSound, profileFps, profileResolution, profileRate, profileWindow }) control.Enabled = own; }
+        void ProfileChanged(object sender, EventArgs e)
+        {
+            var profile = Selected; if (advancedSync || released || closing || recorder != null || busy || profile == null) return;
+            if (sender == profileOwn) { profile.Enabled = profileOwn.Checked; if (profile.Enabled) settings.CopyTo(profile); ShowProfile(); }
+            else { profile.Seconds = Durations[profileDuration.SelectedIndex]; profile.Audio = AudioModes[profileSound.SelectedIndex]; profile.Fps = profileFps.SelectedIndex == 1 ? 60 : 30; profile.Resolution = Resolutions[profileResolution.SelectedIndex]; profile.Mbps = profileRate.Value; profile.WindowOnly = profileWindow.Checked; }
+            UpdateOptionsSummary(); if (testing) return;
+            try { settings.Save(); advancedNote.Text = ""; } catch (Exception error) { advancedNote.ForeColor = Theme.Red; advancedNote.Text = L.T("Не удалось сохранить настройки"); Tip(advancedNote, error.Message); }
         }
         void LimitStorageChanged(object sender, EventArgs e)
         {

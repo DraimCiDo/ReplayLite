@@ -425,3 +425,40 @@ CS2 и Dota 2 не найдены. League of Legends работает без н�
 Настроено игр Steam:\u0020	Steam games set up:\u0020
 . Перезапустите их, если они открыты.	. Restart them if they are open.
 Не удалось настроить игру:\u0020	Could not set up the game:\u0020
+Окно игры закрыто	Game window closed
+Игра не отдаёт картинку окна. Включите в игре режим «без рамки»\nили выключите «Только окно игры».	The game does not share its window image. Use borderless mode\nor turn off “Game window only”.
+Игра не запущена	No game running
+Название появится, когда игра откроется.	The name appears when a game opens.
+Игра обнаружена.	Game detected.
+Игра появится после запуска	Appears after a game runs
+Игры	Games
+Только окно игры	Game window only
+В записи будет только окно игры: рабочий стол, чаты и другие окна в неё не попадут. Без игры запись ждёт её запуска. Если картинка чёрная, включите в игре режим «без рамки».	Only the game window is recorded: the desktop, chats and other windows stay out. Without a game, recording waits for one. If the picture is black, use borderless mode in the game.
+Исходное разрешение сохраняет размер экрана и обработку на GPU. Уменьшение до 1080p или 720p сохраняет пропорции и тоже выполняется видеокартой. Файлы можно сделать меньше, снизив битрейт.	Original keeps the screen size and GPU processing. Scaling down to 1080p or 720p keeps the proportions and also runs on the graphics card. Lower the bitrate to make files smaller.
+Игра появляется в списке после первого запуска. Свою можно добавить выше.	A game joins the list after its first run. You can add your own above.
+Свои настройки	Own settings
+Пока выключено, игра пишется с общими настройками. Когда включено, действуют значения ниже. Буфер переключится сам, когда откроется игра; прежние кадры при этом удаляются.	When off, the game uses the shared settings. When on, the values below apply. The buffer switches when the game opens; earlier frames are deleted.
+Сколько последних секунд хранить в этой игре.	How many recent seconds to keep in this game.
+Что записывать в этой игре. Громкость и микрофон берутся из раздела «Звук».	What to record in this game. Volume and microphone come from the Audio section.
+Уменьшение до 1080p или 720p выполняет видеокарта, пропорции сохраняются.	The graphics card scales down to 1080p or 720p and keeps the proportions.
+В записи будет только окно этой игры.	Only this game's window is recorded.
+Исходное	Original
+До 1920 × 1080	Up to 1920 × 1080
+До 1280 × 720	Up to 1280 × 720
+Хайлайты	Highlights
+только окно игры	game window only
+свои настройки	own settings
+Запись начнётся сама, когда откроется окно игры.	Recording starts when a game window opens.
+Последний повтор можно сохранить ещё минуту.	You can save the last replay for one more minute.
+Не ждать игру	Stop waiting
+Ждём игру	Waiting for a game
+Настроить игру	Game settings
+Процессор	Processor
+Память	Memory
+Буфер на диске	Buffer on disk
+Последние повторы	Recent replays
+Все повторы	All replays
+Хайлайтов пока нет. Они появятся после матча в CS2, Dota 2 или League of Legends.	No highlights yet. They appear after a match in CS2, Dota 2 or League of Legends.
+Хайлайтов пока нет. Включите «Отмечать убийства» и сыграйте в CS2, Dota 2 или League of Legends.	No highlights yet. Turn on “Mark kills” and play CS2, Dota 2 or League of Legends.
+Видеокарта не смогла уменьшить картинку: работает процессор.\nНагрузка выше обычной.	The graphics card could not scale the picture: the processor does it.\nLoad is higher than usual.
+Окно игры закрыто или свёрнуто.	The game window is closed or minimized.

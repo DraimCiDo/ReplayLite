@@ -52,16 +52,16 @@ namespace ReplayLite
         public ClipPlayer(ClipEntry clip, ClipPreview preview)
         {
             this.clip = clip; this.preview = preview; BackColor = Theme.Background;
-            surface.SetBounds(0, 0, 720, 326); surface.BackColor = Theme.Background; Controls.Add(surface);
-            timeline.SetBounds(0, 334, 720, 48); timeline.AccessibleName = L.T("Позиция воспроизведения"); timeline.Duration = preview.Duration; timeline.Marks = preview.Marks; Controls.Add(timeline);
+            surface.SetBounds(0, 0, 908, 328); surface.BackColor = Theme.Background; Controls.Add(surface);
+            timeline.SetBounds(0, 334, 908, 48); timeline.AccessibleName = L.T("Позиция воспроизведения"); timeline.Duration = preview.Duration; timeline.Marks = preview.Marks; Controls.Add(timeline);
             Place(play, "Пауза", 0, 390, 40, false); Place(previousMark, "Предыдущая метка", 172, 390, 34, false); Place(nextMark, "Следующая метка", 210, 390, 34, false);
             previousMark.Enabled = nextMark.Enabled = preview.Marks.Count > 0;
             time.SetBounds(48, 390, 118, 34); time.TextAlign = ContentAlignment.MiddleCenter; time.ForeColor = Theme.Muted; Controls.Add(time);
             volume.SetBounds(284, 393, 110, 28); volume.AccessibleName = L.T("Громкость плеера"); volume.BackColor = Theme.Background; Controls.Add(volume);
-            Place(edit, "Обрезать", 590, 390, 130, false); edit.Enabled = preview.Duration >= 1; Place(collect, "Собрать хайлайты", 408, 390, 172, false); collect.Visible = ClipMark.Kills(preview.Marks, 0, preview.Duration) > 0;
-            Place(setStart, "Начало здесь", 0, 432, 130, false); Place(setEnd, "Конец здесь", 138, 432, 130, false); Place(saveCut, "Сохранить фрагмент", 540, 432, 180, true);
-            range.SetBounds(280, 432, 250, 34); range.TextAlign = ContentAlignment.MiddleLeft; range.ForeColor = Theme.Muted; range.Font = new Font("Segoe UI", 9); Controls.Add(range);
-            status.SetBounds(0, 470, 720, 20); status.ForeColor = Theme.Muted; status.Font = new Font("Segoe UI", 9); status.AutoEllipsis = true; Controls.Add(status);
+            Place(edit, "Обрезать", 778, 390, 130, false); edit.Enabled = preview.Duration >= 1; Place(collect, "Собрать хайлайты", 594, 390, 174, false); collect.Visible = ClipMark.Kills(preview.Marks, 0, preview.Duration) > 0;
+            Place(setStart, "Начало здесь", 0, 432, 130, false); Place(setEnd, "Конец здесь", 138, 432, 130, false); Place(saveCut, "Сохранить фрагмент", 728, 432, 180, true);
+            range.SetBounds(280, 432, 436, 34); range.TextAlign = ContentAlignment.MiddleLeft; range.ForeColor = Theme.Muted; range.Font = new Font("Segoe UI", 9); Controls.Add(range);
+            status.SetBounds(0, 466, 908, 18); status.ForeColor = Theme.Muted; status.Font = new Font("Segoe UI", 9); status.AutoEllipsis = true; Controls.Add(status);
             setStart.Visible = setEnd.Visible = saveCut.Visible = range.Visible = false; ShowSummary();
             play.Click += async delegate { if (IsPlaying) Pause(); else await PlayAsync(); };
             timeline.SeekCommitted += async delegate(double target) { await QueueSeek(target); };
@@ -213,7 +213,7 @@ namespace ReplayLite
         }
         static async Task<string> ReadErrors(StreamReader reader)
         { var text = new System.Text.StringBuilder(); var block = new char[1024]; int count; while ((count = await reader.ReadAsync(block, 0, block.Length).ConfigureAwait(false)) > 0) if (text.Length < 300) text.Append(block, 0, Math.Min(count, 300 - text.Length)); return text.ToString(); }
-        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); float scale = Width / 720f; LucideAssets.Draw(e.Graphics, "headphones", new Rectangle((int)(262 * scale), (int)(399 * scale), Math.Max(12, (int)(16 * scale)), Math.Max(12, (int)(16 * scale))), Theme.Muted); }
+        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); float scale = Width / 908f; LucideAssets.Draw(e.Graphics, "headphones", new Rectangle((int)(262 * scale), (int)(399 * scale), Math.Max(12, (int)(16 * scale)), Math.Max(12, (int)(16 * scale))), Theme.Muted); }
         async Task ReadVideo(Stream input, int id, CancellationToken token)
         {
             while (!token.IsCancellationRequested)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -8,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 namespace ReplayLite
 {
@@ -18,11 +20,11 @@ namespace ReplayLite
         {
             internal int Failures, Denials, UnknownExits, ReleaseFrameExits, Width = 64;
             internal readonly List<string> Graphs = new List<string>();
-            internal bool PermanentFailure, EndSessionOnLaunch, CancelStart, BlackFrames;
+            internal bool AllowCpu, PermanentFailure, EndSessionOnLaunch, CancelStart, BlackFrames;
             internal Process Launch(List<string> production, string session, Action<string> log)
             {
                 Graphs.Add(production[production.IndexOf("-filter_complex") + 1]);
-                Assert(production[production.IndexOf("-fps_mode") + 1] == "vfr" && production[production.IndexOf("-enc_time_base:v") + 1] == "1:30" && !Graphs.Last().Contains("hwdownload") && production.Contains("expr:gte(t,n_forced*2)"), "Capture adds CPU downloads or CFR catch-up duplication");
+                Assert(production[production.IndexOf("-fps_mode") + 1] == "vfr" && production[production.IndexOf("-enc_time_base:v") + 1] == "1:30" && (AllowCpu || !Graphs.Last().Contains("hwdownload")) && production.Contains("expr:gte(t,n_forced*2)"), "Capture adds CPU downloads or CFR catch-up duplication");
                 if (CancelStart) { Native.SetSessionEnding(false); throw new OperationCanceledException("Windows завершает сеанс."); }
                 if (ReleaseFrameExits > 0)
                 {
@@ -164,6 +166,51 @@ namespace ReplayLite
                 finally { cancel.Cancel(); Native.SetSessionEnding(false); }
             }
         }
+        sealed class FakeGame : IDisposable
+        {
+            readonly Thread thread; Form form; internal IntPtr Handle;
+            internal FakeGame(int width, int height)
+            {
+                using (var ready = new ManualResetEvent(false))
+                {
+                    thread = new Thread(() => { form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, ClientSize = new Size(width, height) }; form.Shown += delegate { Handle = form.Handle; ready.Set(); }; Application.Run(form); }) { IsBackground = true };
+                    thread.SetApartmentState(ApartmentState.STA); thread.Start(); Assert(ready.WaitOne(10000), "Fixture window did not open");
+                }
+            }
+            internal void Resize(int width, int height) { form.Invoke(new Action(() => form.ClientSize = new Size(width, height))); }
+            public void Dispose() { if (thread.IsAlive) { form.BeginInvoke(new Action(form.Close)); thread.Join(5000); } }
+        }
+        static async Task Buffered(Recorder recorder) { var wait = Stopwatch.StartNew(); while (recorder.BufferedSeconds <= 0 && wait.ElapsedMilliseconds < 8000) await Task.Delay(100); Assert(recorder.BufferedSeconds > 0, "Fixture buffer is empty"); }
+        static async Task Windows(string root, StringBuilder report)
+        {
+            var capture = new Capture(); using (var game = new FakeGame(800, 600)) using (var recorder = new Recorder(new Settings { Seconds = 30, Audio = "none", Folder = root, WindowOnly = true }, capture.Launch) { Window = game.Handle })
+            {
+                Assert(GameWindows.Find(Process.GetCurrentProcess().Id) == game.Handle && GameWindows.Find(-1) == IntPtr.Zero, "Game window was not found");
+                await recorder.StartAsync(); string graph = capture.Graphs.Last(); Assert(graph.StartsWith("gfxcapture=hwnd=" + game.Handle.ToInt64() + ":") && graph.Contains(":width=800:height=600:resize_mode=scale_aspect") && recorder.OutputRotation == 0, "Window capture arguments are wrong: " + graph);
+                await Buffered(recorder); double before = recorder.BufferedSeconds;
+                for (int i = 0; i < 2; i++) { await LoseDesktop(recorder); Assert(recorder.NeedsRecovery, "Window capture failure was ignored"); await recorder.RecoverAsync(CancellationToken.None); }
+                Assert(capture.Graphs.All(item => item.StartsWith("gfxcapture=hwnd=")) && recorder.BufferedSeconds >= before - .05 && recorder.CaptureNote == null, "Window capture fell back to the whole screen or lost its buffer");
+                Assert(!recorder.WindowChanged(), "Unchanged window restarts capture"); game.Resize(1000, 600); Assert(!recorder.WindowChanged() && recorder.WindowChanged(), "Settled window size was not detected"); game.Resize(800, 600); Assert(!recorder.WindowChanged() && !recorder.WindowChanged(), "Restored size restarts capture");
+                report.AppendLine("WINDOW_CAPTURE_ARGUMENTS_RECOVERY_NEVER_WHOLE_SCREEN_AND_RESIZE: PASS");
+                game.Dispose(); Assert(recorder.WindowLost, "Closed window was not noticed"); var stop = Stopwatch.StartNew(); while (recorder.Running && stop.ElapsedMilliseconds < 8000) await Task.Delay(100);
+                Assert(!recorder.Running && !recorder.NeedsRecovery && recorder.CanSave && recorder.Failure == null, "Closed game left capture running or reported a failure"); string clip = await recorder.SaveAsync(); await Decode(clip);
+                using (var next = new FakeGame(640, 480)) { recorder.Window = next.Handle; Assert(recorder.NeedsRecovery, "New game window does not continue capture"); await recorder.RecoverAsync(CancellationToken.None); Assert(recorder.Running && capture.Graphs.Last().Contains("hwnd=" + next.Handle.ToInt64()) && capture.Graphs.Last().Contains(":width=640:height=480"), "New game window was not captured"); }
+                bool missing = false; try { await recorder.RecoverAsync(CancellationToken.None); } catch (CaptureUnavailableException error) { missing = CaptureRecovery.ShouldRetry(error); } Assert(missing, "Missing window is not retried"); await recorder.StopAsync();
+                report.AppendLine("CLOSED_WINDOW_KEEPS_LAST_REPLAY_AND_NEW_WINDOW_CONTINUES: PASS");
+            }
+        }
+        static async Task Shrinking(string root, StringBuilder report)
+        {
+            var capture = new Capture { AllowCpu = true }; using (var recorder = new Recorder(new Settings { Seconds = 30, Audio = "none", Folder = root, Resolution = "1080" }, capture.Launch) { Source = new Size(2560, 1440) })
+            {
+                await recorder.StartAsync(); Assert(capture.Graphs.Last().StartsWith("gfxcapture=hmonitor=") && capture.Graphs.Last().Contains(":width=1920:height=1080:resize_mode=scale_aspect") && !capture.Graphs.Last().Contains("hwdownload") && recorder.CaptureNote == null, "Screen is not reduced on the GPU: " + capture.Graphs.Last());
+                await LoseDesktop(recorder); await recorder.RecoverAsync(CancellationToken.None); Assert(capture.Graphs.Last().StartsWith("gfxcapture=") && recorder.CaptureNote == null, "One failure moved scaling to the processor");
+                await LoseDesktop(recorder); await recorder.RecoverAsync(CancellationToken.None); Assert(capture.Graphs.Last().StartsWith("ddagrab=") && capture.Graphs.Last().Contains("hwdownload") && recorder.CaptureNote != null, "Reserve scaling is missing or silent"); await recorder.StopAsync();
+            }
+            capture = new Capture(); using (var recorder = new Recorder(new Settings { Seconds = 30, Audio = "none", Folder = root, Resolution = "1080" }, capture.Launch) { Source = new Size(1920, 1080) })
+            { await recorder.StartAsync(); Assert(capture.Graphs.Last().StartsWith("ddagrab=") && recorder.CaptureNote == null, "Matching resolution adds scaling"); await recorder.StopAsync(); }
+            report.AppendLine("GPU_SCALING_FIRST_CPU_ONLY_AFTER_REPEATED_FAILURE_AND_NO_NEEDLESS_SCALING: PASS");
+        }
         internal static async Task<int> Run(string root)
         {
             Directory.CreateDirectory(root); var report = new StringBuilder(); var capture = new Capture(); int exit = 1;
@@ -298,7 +345,7 @@ namespace ReplayLite
                             Assert(startup.Running, "Canceled shutdown could not recover interrupted startup"); await startup.StopAsync();
                         }
                     }
-                    report.AppendLine("CANCELED_SHUTDOWN_RECOVERS_INTERRUPTED_INITIAL_START: PASS"); exit = 0;
+                    report.AppendLine("CANCELED_SHUTDOWN_RECOVERS_INTERRUPTED_INITIAL_START: PASS"); await Windows(root, report); await Shrinking(root, report); exit = 0;
                 }
                 catch (Exception error) { report.AppendLine("FAIL: " + error); report.AppendLine(recorder.ErrorLog); }
                 await recorder.StopAsync(); Assert(!recorder.Running, "Recovery recorder did not stop");
