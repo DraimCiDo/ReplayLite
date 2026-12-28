@@ -141,13 +141,12 @@ namespace ReplayLite
             cursorCapture.Checked = settings.CaptureCursor; stopLowSpace.Checked = settings.StopWhenLowSpace; saveNotice.Checked = settings.SaveNotification; saveSound.Checked = settings.SaveSound;
             systemEnabled.Checked = settings.Audio == "both" || settings.Audio == "system"; microphoneEnabled.Checked = settings.Audio == "both" || settings.Audio == "microphone";
             checkUpdates.Checked = settings.CheckUpdatesOnStartup; closeTray.Checked = settings.CloseToTray; minimized.Checked = settings.StartMinimized;
-            RefreshAudioChoices(); RefreshBufferFolder(); PreviewFilename(); windowOnly.Checked = settings.WindowOnly; RefreshProfiles();
+            BuildExtraSettings(); RefreshAudioChoices(); RefreshBufferFolder(); PreviewFilename(); windowOnly.Checked = settings.WindowOnly; RefreshProfiles();
             foreach (var select in new[] { microphoneDevice, containerChoice, codecChoice, resolutionChoice, controlChoice, themeChoice, toneChoice, languageChoice }) select.SelectedIndexChanged += AdvancedChanged;
             foreach (var range in new[] { systemVolume, microphoneVolume, freeSpace, feedbackVolume, storageLimit }) range.ValueCommitted += AdvancedChanged;
             foreach (var toggle in new[] { cursorCapture, stopLowSpace, saveNotice, saveSound, systemEnabled, microphoneEnabled, checkUpdates, closeTray, minimized, separateTracks, windowOnly }) toggle.CheckedChanged += AdvancedChanged;
             profileChoice.SelectedIndexChanged += delegate { if (!advancedSync) ShowProfile(); }; foreach (var select in new[] { profileDuration, profileSound, profileFps, profileResolution }) select.SelectedIndexChanged += ProfileChanged; profileOwn.CheckedChanged += ProfileChanged; profileWindow.CheckedChanged += ProfileChanged; profileRate.ValueCommitted += ProfileChanged;
             limitStorage.CheckedChanged += LimitStorageChanged;
-            BuildExtraSettings();
             advancedScroll.AttachWheelHandlers(); advancedSync = false; foreach (var group in advancedGroups) { group.Width = 846; if (group == advancedGroups[6]) group.Height = 470; foreach (Control item in group.Controls) item.SetBounds(item.Left * 846 / 658, item.Top, item.Width * 846 / 658, item.Height); } if (uiScale != 1) advancedOptions.Scale(new SizeF(uiScale, uiScale)); SelectSettingsTab(0); AdvancedInputs(recorder == null && !busy);
         }
         SelectBox Choice(string[] items, int index) { var choice = new SelectBox(); choice.Items.AddRange(items); choice.SelectedIndex = Math.Max(0, index); return choice; }
