@@ -64,6 +64,7 @@ namespace ReplayLite
                 File.AppendAllText(good, "changed"); if (ClipLibrary.SameFile(entry)) throw new Exception("Changed clip identity was accepted.");
                 settings.Folder = Path.Combine(root, "missing"); await ReloadLibrary(); if (clipCards.Count != 0 || libraryNext.Enabled) throw new Exception("Missing folder did not become an error state.");
                 report.AppendLine("LIBRARY_RECYCLE_CANCEL_FAILURE_REAL_RECYCLE_CHANGED_FILE_MISSING_FOLDER: PASS");
+                await VerifyImportForTest(root, Directory.GetFiles(fixture, "Copy-*.mp4")[0], report);
                 VerifyPinnedIconFixture(root, report); ShowSettings(false); await Until(() => ClipProcess.Active == 0, 3000, "Library left a media process running.");
                 if (ClipProcess.Peak != 1) throw new Exception("Library launched media work in parallel: " + ClipProcess.Peak);
                 report.AppendLine("LIBRARY_MEDIA_PROCESS_PEAK_ONE_NO_PROCESSES_AFTER_CLOSE: PASS");
@@ -72,6 +73,29 @@ namespace ReplayLite
             catch (Exception error) { File.WriteAllText(Path.Combine(root, "library-test.txt"), report + error.ToString(), new UTF8Encoding(false)); throw; }
             finally { CloseLibrary(); settings.Folder = folder.Text = originalFolder; L.SetLanguage(originalLanguage); }
         }
+        async Task DropForTest(params string[] files)
+        {
+            var data = new DataObject(DataFormats.FileDrop, files); var enter = new DragEventArgs(data, 0, 0, 0, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None); OnDragEnter(enter);
+            if (enter.Effect != DragDropEffects.Copy) throw new Exception("Dropped video was not accepted."); OnDragDrop(enter); await importing;
+        }
+        async Task VerifyImportForTest(string root, string video, StringBuilder report)
+        {
+            if (!AllowDrop) throw new Exception("Window does not accept files."); string from = Path.Combine(root, "Чужие видео"), target = Path.Combine(root, "import"); Directory.CreateDirectory(from); settings.Folder = target; var none = new Progress<int>();
+            string first = Path.Combine(from, "Мой ролик.mp4"), broken = Path.Combine(from, "broken.mkv"), text = Path.Combine(from, "notes.txt"); File.Copy(video, first); File.WriteAllText(broken, "not a video"); File.WriteAllText(text, "text"); var date = new DateTime(2025, 3, 4, 5, 6, 7, DateTimeKind.Utc); File.SetLastWriteTimeUtc(first, date);
+            var refused = new DragEventArgs(new DataObject(DataFormats.FileDrop, new[] { text }), 0, 0, 0, DragDropEffects.Copy, DragDropEffects.None); OnDragEnter(refused); if (refused.Effect != DragDropEffects.None) throw new Exception("Unsupported file was accepted.");
+            ShowSettings(false); await DropForTest(first, broken, text); string copy = Path.Combine(target, "Мой ролик.mp4");
+            if (!libraryOpen || clipCards.Count != 1 || clips[0].Path != copy || !libraryStatus.Text.Contains("Добавлено видео: 1") || !libraryStatus.Text.Contains("Не добавлено: 1 (broken.mkv")) throw new Exception("Import result is wrong: " + libraryStatus.Text);
+            if (!File.Exists(first) || File.GetLastWriteTimeUtc(copy) != date || !System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(first), File.ReadAllBytes(copy))) throw new Exception("Imported copy differs from its source.");
+            await DropForTest(first); if (Directory.GetFiles(target).Length != 1 || !libraryStatus.Text.Contains("Уже в папке: 1")) throw new Exception("Known video was copied again."); await DropForTest(copy); if (Directory.GetFiles(target).Length != 1) throw new Exception("Library file was copied onto itself.");
+            File.SetLastWriteTimeUtc(first, date.AddDays(1)); await DropForTest(first); if (!File.Exists(Path.Combine(target, "Мой ролик-2.mp4")) || File.GetLastWriteTimeUtc(copy) != date) throw new Exception("Name conflict replaced a video.");
+            clipIndex.Enforce(0, null); if (Directory.GetFiles(target).Length != 2) throw new Exception("Storage limit removed imported videos.");
+            string other = Path.Combine(root, "import-other"); bool full = false, canceled = false; try { await ClipImport.CopyAsync(first, other, long.MaxValue / 2, none, CancellationToken.None); } catch (IOException) { full = true; }
+            string large = Path.Combine(from, "large.mp4"); File.Copy(video, large); using (var stream = new FileStream(large, FileMode.Open)) stream.SetLength(67108864);
+            using (var cancel = new CancellationTokenSource()) { var stop = new StopImportForTest(cancel); try { await Task.Run(() => ClipImport.CopyAsync(large, other, 0, stop, cancel.Token)); } catch (OperationCanceledException) { canceled = true; } if (!stop.Reported) throw new Exception("Import was not canceled during copying."); }
+            if (!full || !canceled || Directory.GetFiles(other).Length != 0) throw new Exception("Failed import left files: " + full + "/" + canceled); report.AppendLine("LIBRARY_IMPORT_DROP_COPY_DUPLICATE_CONFLICT_INVALID_SPACE_CANCEL_LIMIT: PASS");
+        }
+        sealed class StopImportForTest : IProgress<int>
+        { readonly CancellationTokenSource source; internal bool Reported; internal StopImportForTest(CancellationTokenSource source) { this.source = source; } public void Report(int value) { Reported = true; source.Cancel(); } }
         void languageChoiceForLibraryTest(string language) { L.SetLanguage(language); }
         void VerifyPinnedIconFixture(string root, StringBuilder report)
         {

@@ -67,7 +67,7 @@ namespace ReplayLite
             NavigationButton(recordButton, "video", L.T("Запись"), 76); NavigationButton(libraryButton, "clapperboard", L.T("Повторы"), 114); NavigationButton(highlightsButton, "mark-kill", L.T("Хайлайты"), 152); NavigationButton(settingsGear, "settings", L.T("Настройки"), 190);
             for (int i = 0; i < 7; i++) { int tab = i; var item = new ActionButton(); StyleButton(item, L.T(SettingsTabs[i]), settingsPage, 131 * SettingsOrder[i], 0, 122, 34, false); item.IconName = SettingsIcons[i]; item.Menu = true; item.Radius = 17; item.Font = new Font("Segoe UI", 9); item.BackColor = Theme.Background; item.AccessibleName = L.T(settingsTitles[i]); Tip(item, L.T(settingsTitles[i])); item.Click += delegate { SelectSettingsTab(tab); }; settingsTabs.Add(item); }
             NavigationButton(update, "download", L.T("Обновления"), 596); update.AccessibleName = L.T("Проверить обновления"); update.Click += async delegate { await OpenUpdates(); };
-            BuildSidebarToggle();
+            BuildSidebarToggle(); AllowDrop = true;
             recordButton.Click += delegate { ShowSettings(false); }; settingsGear.Click += delegate { ShowSettings(true); }; settingsBack.Click += delegate { NavigateBack(); };
             libraryButton.Click += delegate { if (player != null && !highlightsView) ClosePlayer(); else ShowLibrary(); }; highlightsButton.Click += delegate { if (player != null && highlightsView) ClosePlayer(); else ShowLibrary(true); };
             dock.SetBounds(214, 14, 908, 86); dock.BackColor = Theme.Background; Controls.Add(dock); badge.SetBounds(972, 110, 150, 28); badge.BackColor = Theme.Background; Controls.Add(badge);
@@ -488,7 +488,7 @@ namespace ReplayLite
         async Task Quit()
         {
             if (closing) return; closing = true; updateCancel.Cancel(); timer.Stop(); StopAnimations(); SyncActions();
-            while (busy) await Task.Delay(100);
+            CancelImport(); await importing; while (busy) await Task.Delay(100);
             if (recorder != null) await StopRecorder();
             Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); quitting = true; ReleaseUi(); Close();
         }

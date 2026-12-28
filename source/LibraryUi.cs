@@ -116,7 +116,7 @@ namespace ReplayLite
         }
         void IconButton(ActionButton button, string icon, string name, int x, int y)
         { StyleButton(button, "", libraryPage, x, y, 38, 34, false); button.IconName = icon; button.AccessibleName = name; Tip(button, name); }
-        void ShowEmptyText() { libraryEmpty.Text = allClips.Count == 0 ? L.T("Повторов пока нет. Сохраните первый клип.") : highlightsView && !allClips.Exists(clip => clip.Kills > 0) ? L.T(settings.Highlights ? "Хайлайтов пока нет. Они появятся после матча в CS2, Dota 2 или League of Legends." : "Хайлайтов пока нет. Включите «Отмечать убийства» и сыграйте в CS2, Dota 2 или League of Legends.") : L.T("Ничего не найдено. Измените поиск или фильтр."); }
+        void ShowEmptyText() { libraryEmpty.Text = allClips.Count == 0 ? L.T("Повторов пока нет. Сохраните первый клип или перетащите сюда видео.") : highlightsView && !allClips.Exists(clip => clip.Kills > 0) ? L.T(settings.Highlights ? "Хайлайтов пока нет. Они появятся после матча в CS2, Dota 2 или League of Legends." : "Хайлайтов пока нет. Включите «Отмечать убийства» и сыграйте в CS2, Dota 2 или League of Legends.") : L.T("Ничего не найдено. Измените поиск или фильтр."); }
         void ArrangeLibrary()
         {
             librarySort.Visible = libraryFavorites.Visible = !highlightsView; highlights.Visible = saveSeries.Visible = highlightsView; libraryEmpty.Visible = clips.Count == 0;
@@ -162,7 +162,7 @@ namespace ReplayLite
             try
             {
                 libraryWatcher = new FileSystemWatcher(settings.Folder) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite, IncludeSubdirectories = false };
-                FileSystemEventHandler changed = delegate(object sender, FileSystemEventArgs e) { QueueLibraryRefresh(); };
+                FileSystemEventHandler changed = delegate(object sender, FileSystemEventArgs e) { if (e.Name == null || e.Name.IndexOf(".partial.", StringComparison.OrdinalIgnoreCase) < 0) QueueLibraryRefresh(); };
                 libraryWatcher.Created += changed; libraryWatcher.Deleted += changed; libraryWatcher.Changed += changed; libraryWatcher.Renamed += delegate { QueueLibraryRefresh(); }; libraryWatcher.Error += delegate { QueueLibraryRefresh(); }; libraryWatcher.EnableRaisingEvents = true;
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { } catch (ArgumentException) { }
@@ -229,9 +229,38 @@ namespace ReplayLite
         { libraryOpen = false; CancelLibraryLoad(); StopLibraryWatcher(); if (librarySearchDelay != null) librarySearchDelay.Stop(); if (player != null) { DropPlayer(); foreach (Control control in libraryPage.Controls) control.Visible = true; } libraryPage.Visible = false; }
         void DropPlayer()
         { player.Pause(); foreach (var button in player.IconButtons) { localizedTips.Remove(button); tips.SetToolTip(button, null); } libraryPage.Controls.Remove(player); player.Dispose(); player = null; localizedTips.Remove(pageHeading); tips.SetToolTip(pageHeading, null); }
+        CancellationTokenSource importCancel; Task importing = Task.FromResult(0);
+        static List<string> DroppedVideos(IDataObject data)
+        { var found = new List<string>(); var files = data.GetDataPresent(DataFormats.FileDrop) ? data.GetData(DataFormats.FileDrop) as string[] : null; if (files != null) foreach (string file in files) if (ClipImport.Accepts(file)) found.Add(file); return found; }
+        protected override void OnDragEnter(DragEventArgs e)
+        { e.Effect = importCancel == null && !closing && !updating && !released && (e.AllowedEffect & DragDropEffects.Copy) != 0 && DroppedVideos(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; base.OnDragEnter(e); }
+        protected override void OnDragDrop(DragEventArgs e)
+        { base.OnDragDrop(e); var files = DroppedVideos(e.Data); if (importCancel != null || closing || updating || released || files.Count == 0) return; importing = ImportAsync(files); }
+        void CancelImport() { if (importCancel != null) importCancel.Cancel(); }
+        async Task ImportAsync(List<string> files)
+        {
+            var cancellation = importCancel = new CancellationTokenSource(); int added = 0, known = 0, failed = 0; string failure = null, target = settings.Folder; long reserve = Math.Max(128, settings.FreeSpaceMb) * 1048576L;
+            try
+            {
+                ShowLibrary(); await libraryLoading;
+                for (int i = 0; i < files.Count; i++)
+                {
+                    string file = files[i], name = Path.GetFileName(file), count = files.Count > 1 ? " (" + (i + 1) + "/" + files.Count + ")" : "";
+                    var progress = new Progress<int>(percent => { if (importCancel == cancellation && !released && libraryOpen) libraryStatus.Text = string.Format(L.T("Добавляем {0}{1} · {2}%"), name, count, percent); });
+                    try { if (await Task.Run(() => ClipImport.CopyAsync(file, target, reserve, progress, cancellation.Token))) added++; else known++; }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception error) { failed++; if (failure == null) failure = name + " — " + error.Message; }
+                    if (released || closing) return;
+                }
+                if (libraryOpen && player == null) { libraryLoading = ReloadLibrary(); await libraryLoading; libraryDebounce.Stop(); }
+                if (released) return; var parts = new List<string>(); if (added > 0) parts.Add(L.T("Добавлено видео: ") + added); if (known > 0) parts.Add(L.T("Уже в папке: ") + known); if (failed > 0) parts.Add(L.T("Не добавлено: ") + failed + " (" + failure + ")");
+                (libraryOpen ? (Control)libraryStatus : stateDetail).Text = string.Join(" · ", parts);
+            }
+            finally { importCancel = null; cancellation.Dispose(); }
+        }
         void LibraryVisibilityChanged()
         { if (!Visible || WindowState == FormWindowState.Minimized) { CancelRecent(); CancelLibraryLoad(); StopLibraryWatcher(); if (player != null) player.Pause(); } else if (libraryOpen) { StartLibraryWatcher(); if (player == null) libraryLoading = ReloadLibrary(); } else RefreshRecent(); }
         void DisposeLibrary()
-        { CloseLibrary(); CancelRecent(); ClearClipCards(); ClearCards(recentCards, recordingPage); clipCache.Clear(); if (libraryDebounce != null) libraryDebounce.Dispose(); if (librarySearchDelay != null) librarySearchDelay.Dispose(); }
+        { CancelImport(); CloseLibrary(); CancelRecent(); ClearClipCards(); ClearCards(recentCards, recordingPage); clipCache.Clear(); if (libraryDebounce != null) libraryDebounce.Dispose(); if (librarySearchDelay != null) librarySearchDelay.Dispose(); }
     }
 }

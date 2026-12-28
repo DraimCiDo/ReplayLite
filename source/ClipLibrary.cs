@@ -65,6 +65,36 @@ namespace ReplayLite
             token.ThrowIfCancellationRequested(); return preview;
         }
     }
+    static class ClipImport
+    {
+        const int Block = 1048576;
+        internal static bool Accepts(string path)
+        { string extension = System.IO.Path.GetExtension(path); return (extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase) || extension.Equals(".mkv", StringComparison.OrdinalIgnoreCase)) && path.IndexOf(".partial.", StringComparison.OrdinalIgnoreCase) < 0; }
+        static bool Same(FileInfo a, FileInfo b) { return a.Length == b.Length && Math.Abs((a.LastWriteTimeUtc - b.LastWriteTimeUtc).TotalSeconds) <= 2; }
+        internal static async Task<bool> CopyAsync(string source, string folder, long reserve, IProgress<int> progress, CancellationToken token)
+        {
+            var info = new FileInfo(source); if (!info.Exists) throw new IOException(L.T("Файл не найден."));
+            folder = System.IO.Path.GetFullPath(folder); Directory.CreateDirectory(folder); if (string.Equals(info.DirectoryName.TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
+            string stem = System.IO.Path.GetFileNameWithoutExtension(info.Name), target = System.IO.Path.Combine(folder, info.Name);
+            for (int number = 2; File.Exists(target); number++) { if (Same(info, new FileInfo(target))) return false; target = System.IO.Path.Combine(folder, stem + "-" + number + info.Extension); }
+            byte[] kind = await ClipProcess.Read("ffprobe.exe", new[] { "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", info.FullName }, 4096, token).ConfigureAwait(false);
+            if (System.Text.Encoding.ASCII.GetString(kind).IndexOf("video", StringComparison.Ordinal) < 0) throw new IOException(L.T("В файле нет видео."));
+            if (!folder.StartsWith(@"\\") && new DriveInfo(System.IO.Path.GetPathRoot(folder)).AvailableFreeSpace - reserve < info.Length) throw new IOException(L.T("Недостаточно места на диске."));
+            string partial = target + ".partial." + Guid.NewGuid().ToString("N") + info.Extension;
+            try
+            {
+                using (var input = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                using (var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    byte[] block = new byte[Block]; long done = 0, length = input.Length; int read, shown = -1;
+                    while ((read = await input.ReadAsync(block, 0, block.Length, token).ConfigureAwait(false)) > 0)
+                    { await output.WriteAsync(block, 0, read, token).ConfigureAwait(false); done += read; int percent = (int)(done * 100 / length); if (percent != shown) { shown = percent; progress.Report(percent); } }
+                }
+                token.ThrowIfCancellationRequested(); File.SetLastWriteTimeUtc(partial, info.LastWriteTimeUtc); File.Move(partial, target); return true;
+            }
+            finally { try { File.Delete(partial); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
+    }
     sealed class ClipPreviewCache
     {
         readonly Dictionary<string, ClipPreview> items = new Dictionary<string, ClipPreview>(); readonly Queue<string> order = new Queue<string>(); internal const int Capacity = 24;

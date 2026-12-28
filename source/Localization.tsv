@@ -509,3 +509,11 @@ H.264 совместим с большинством устройств. Для 
 Не записывать	Do not record
 «Отдельной дорожкой» — звук программы пишется своей дорожкой, а общая остаётся первой. «Не записывать» — в клип он не попадёт. Нужна Windows 10 2004 или новее. Дополнительные выходы записывают всё, что на них звучит.	“As a separate track” gives the program its own track; the mixed one stays first. “Do not record” keeps it out of the clip. Needs Windows 10 2004 or later. Extra outputs record everything they play.
 Windows не ответила на запрос звука программы.	Windows did not answer the program sound request.
+Повторов пока нет. Сохраните первый клип или перетащите сюда видео.	No replays yet. Save your first clip or drop videos here.
+Файл не найден.	File not found.
+В файле нет видео.	The file has no video.
+Недостаточно места на диске.	Not enough disk space.
+Добавляем {0}{1} · {2}%	Adding {0}{1} · {2}%
+Добавлено видео: 	Videos added: 
+Уже в папке: 	Already in the folder: 
+Не добавлено: 	Not added: 
