@@ -217,7 +217,7 @@ namespace ReplayLite
                 if (!clipCache.TryGet(entry, out preview)) preview = await ClipLibrary.Preview(entry, cancellation.Token);
                 if (!libraryOpen || released || id != libraryGeneration) return;
                 CloseSettingsPopups(); foreach (Control control in libraryPage.Controls) control.Visible = false;
-                player = new ClipPlayer(entry, preview); player.SetBounds(0, 0, libraryPage.Width, libraryPage.Height); player.ScaleContent(libraryPage.Width / 908f); libraryPage.Controls.Add(player); player.Saved += (path, kills) => RegisterClip(path, entry.Game, kills); foreach (var button in player.IconButtons) Tip(button, button.AccessibleName); UpdateNavigation(); Tip(pageHeading, entry.Name); await player.PlayAsync();
+                player = new ClipPlayer(entry, preview); player.SetBounds(0, 0, libraryPage.Width, libraryPage.Height); player.ScaleContent(libraryPage.Width / 908f); libraryPage.Controls.Add(player); player.Saved += (path, kills) => RegisterClip(path, entry.Game, kills); player.Step += direction => { var pending = StepClip(direction); }; foreach (var button in player.IconButtons) Tip(button, button.AccessibleName); UpdateNavigation(); Tip(pageHeading, entry.Name); await player.PlayAsync();
             }
             catch (OperationCanceledException) { }
             catch (Exception error) { if (!released && libraryOpen) libraryStatus.Text = error.Message; }

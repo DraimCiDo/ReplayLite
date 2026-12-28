@@ -13,6 +13,8 @@ namespace ReplayLite
     {
         public string Id, Name;
         public override string ToString() { return Name; }
+        internal static string NameOf(string id)
+        { try { using (var devices = new MMDeviceEnumerator()) using (var device = devices.GetDevice(id)) return device.FriendlyName; } catch (Exception) { return null; } }
         internal static List<AudioChoice> Enumerate(bool system, string selected)
         {
             var result = new List<AudioChoice> { new AudioChoice { Id = "", Name = L.T("Устройство по умолчанию") } };

@@ -14,6 +14,7 @@ namespace ReplayLite
         {
             if (string.IsNullOrEmpty(message) || IsTransient(message)) return false;
             string text = message.ToLowerInvariant();
+            if ((text.Contains("_amf") && (text.Contains("createcomponent") || text.Contains("not supported"))) || (text.Contains("_qsv") && (text.Contains("unsupported") || text.Contains("not supported by the qsv runtime")))) return true;
             return text.Contains("_nvenc") && (text.Contains("codec not supported") || text.Contains("doesn't support required nvenc features") || text.Contains("driver does not support the required nvenc api version"));
         }
         internal static bool IsTransient(string message)

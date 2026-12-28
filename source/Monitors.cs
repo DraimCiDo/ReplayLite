@@ -8,8 +8,9 @@ namespace ReplayLite
 {
     sealed class MonitorChoice
     {
-        public string Id, DeviceName, Name; public int Adapter, Output, Width, Height, Rotation; public bool Primary, CanCapture; public IntPtr Handle;
-        public override string ToString() { return Name + " · " + Width + "×" + Height + (Primary ? L.T(" · основной") : "") + (!CanCapture ? L.T(" · не NVIDIA") : ""); }
+        public string Id, DeviceName, Name; public int Adapter, Output, Width, Height, Rotation; public uint Vendor; public bool Primary, CanCapture, Hdr; public IntPtr Handle;
+        public override string ToString() { return Name + " · " + Width + "×" + Height + (Primary ? L.T(" · основной") : "") + (Hdr ? " · HDR" : "") + (Vendor != 0 && !CanCapture ? L.T(" · только через процессор") : ""); }
+        internal bool CanEncode(string encoder) { return CanCapture || (encoder == "x264" && Vendor != 0); }
     }
     static class MonitorCatalog
     {
@@ -23,6 +24,14 @@ namespace ReplayLite
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int AdapterDescription(IntPtr instance, out AdapterDesc desc);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int OutputDescription(IntPtr instance, out OutputDesc desc);
         [DllImport("dxgi.dll")] static extern int CreateDXGIFactory1(ref Guid iid, out IntPtr factory);
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct OutputDesc1
+        { [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName; public Rect Desktop; public int Attached, Rotation; public IntPtr Monitor; public uint Bits; public int ColorSpace; [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)] public float[] Primaries; public float MinLuminance, MaxLuminance, MaxFullFrameLuminance; }
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int OutputDescription1(IntPtr instance, out OutputDesc1 desc);
+        static bool UsesHdr(IntPtr output)
+        {
+            var iid = new Guid("068346e8-aaec-4b84-add7-137f513f77a1"); IntPtr latest; if (Marshal.QueryInterface(output, ref iid, out latest) < 0) return false;
+            try { OutputDesc1 desc; return Method<OutputDescription1>(latest, 27)(latest, out desc) >= 0 && desc.ColorSpace == 12; } finally { Marshal.Release(latest); }
+        }
         static T Method<T>(IntPtr instance, int slot) where T : class
         { return Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(instance), slot * IntPtr.Size), typeof(T)) as T; }
 
@@ -85,7 +94,7 @@ namespace ReplayLite
                                 OutputDesc desc; if (Method<OutputDescription>(output, 7)(output, out desc) < 0 || desc.Attached == 0) continue;
                                 string[] friendly; names.TryGetValue(desc.DeviceName, out friendly);
                                 string number = desc.DeviceName.Replace(@"\\.\DISPLAY", "");
-                                result.Add(new MonitorChoice { Handle = desc.Monitor, Adapter = (int)a, Output = (int)o, Rotation = desc.Rotation == 2 ? -90 : desc.Rotation == 3 ? 180 : desc.Rotation == 4 ? 90 : 0, DeviceName = desc.DeviceName, Id = friendly != null && !string.IsNullOrEmpty(friendly[1]) ? friendly[1] : desc.DeviceName, Name = friendly != null && !string.IsNullOrWhiteSpace(friendly[0]) ? friendly[0] : L.T("Монитор ") + number, Width = desc.Desktop.Right - desc.Desktop.Left, Height = desc.Desktop.Bottom - desc.Desktop.Top, Primary = desc.Desktop.Left == 0 && desc.Desktop.Top == 0, CanCapture = adapterDesc.Vendor == 0x10de });
+                                result.Add(new MonitorChoice { Vendor = adapterDesc.Vendor, Hdr = UsesHdr(output), Handle = desc.Monitor, Adapter = (int)a, Output = (int)o, Rotation = desc.Rotation == 2 ? -90 : desc.Rotation == 3 ? 180 : desc.Rotation == 4 ? 90 : 0, DeviceName = desc.DeviceName, Id = friendly != null && !string.IsNullOrEmpty(friendly[1]) ? friendly[1] : desc.DeviceName, Name = friendly != null && !string.IsNullOrWhiteSpace(friendly[0]) ? friendly[0] : L.T("Монитор ") + number, Width = desc.Desktop.Right - desc.Desktop.Left, Height = desc.Desktop.Bottom - desc.Desktop.Top, Primary = desc.Desktop.Left == 0 && desc.Desktop.Top == 0, CanCapture = VideoEncoder.ForVendor(adapterDesc.Vendor) != null });
                             }
                             finally { Marshal.Release(output); }
                         }

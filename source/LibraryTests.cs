@@ -52,7 +52,7 @@ namespace ReplayLite
                 if (player.CenterPixel.R < 200 || player.CenterPixel.B > 50) throw new Exception("Embedded player frame colors are wrong.");
                 player.Pause(); await player.Completion; long frames = player.Frames; await Task.Delay(200); if (player.IsPlaying || player.Frames != frames || ClipProcess.Active != 0) throw new Exception("Paused player retains decode work.");
                 await player.SeekAsync(.5); await player.PlayAsync(); await Until(() => player.Frames >= 4, 10000, "Playback failed after seek.");
-                await VerifyEditorForTest(report); await player.PlayAsync();
+                await VerifyEditorForTest(report); int shown = clips.FindIndex(clip => clip.Name == player.Filename), direction = shown + 1 < clips.Count ? 1 : -1; string neighbour = clips[shown + direction].Name; await StepClip(direction); if (player != null) { if (player.Filename != neighbour) throw new Exception("Next replay is wrong."); await StepClip(-direction); } if (player == null) { await libraryLoading; await OpenClip(clips.Find(item => item.Path == good)); } if (player == null || player.Filename != Path.GetFileName(good)) throw new Exception("Player did not return to the replay."); player.SetVolume(0); await player.PlayAsync();
                 Hide(); await player.Completion; if (player.IsPlaying || ClipProcess.Active != 0) throw new Exception("Hidden player retains decoding/audio."); Show();
                 ClosePlayer(); await libraryLoading; ShowSettings(false); if (libraryOpen || libraryWatcher != null || player != null || !libraryButton.Visible) throw new Exception("Leaving library retains worker or watcher.");
                 report.AppendLine("EMBEDDED_REAL_VIDEO_AUDIO_PAUSE_SEEK_RESUME_HIDE_DISPOSE: PASS");

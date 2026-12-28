@@ -91,6 +91,14 @@ namespace ReplayLite
             }
             finally { foreach (string path in new[] { list, chapters }) try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
+        internal static async Task<string> Frame(ClipEntry clip, double position, CancellationToken token)
+        {
+            if (!ClipLibrary.SameFile(clip)) throw new IOException(L.T("Клип изменён или удалён. Обновите список."));
+            string stem = Path.Combine(Path.GetDirectoryName(clip.Path), Path.GetFileNameWithoutExtension(clip.Path) + "-" + TimeSpan.FromSeconds(position).ToString(@"hh\-mm\-ss\-fff", CultureInfo.InvariantCulture)), output = stem + ".png", partial = stem + "." + Guid.NewGuid().ToString("N") + ".partial.png";
+            for (int i = 2; File.Exists(output); i++) output = stem + "-" + i.ToString(CultureInfo.InvariantCulture) + ".png";
+            try { await ClipProcess.Read("ffmpeg.exe", new[] { "-v", "error", "-nostdin", "-n", "-ss", Number(position), "-i", clip.Path, "-map", "0:v:0", "-frames:v", "1", "-update", "1", partial }, 65536, token, 20000); if (!File.Exists(partial)) throw new IOException(L.T("Не удалось сохранить кадр.")); File.Move(partial, output); return output; }
+            finally { try { if (File.Exists(partial)) File.Delete(partial); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+        }
         static async Task<string> Export(ClipEntry clip, string suffix, IEnumerable<string> input, CancellationToken token)
         {
             if (!ClipLibrary.SameFile(clip)) throw new IOException(L.T("Клип изменён или удалён. Обновите список."));

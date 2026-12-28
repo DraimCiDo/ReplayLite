@@ -42,14 +42,14 @@ namespace ReplayLite
     }
     sealed class GameProfile
     {
-        public string File, Name, Audio = "both", Resolution = "native"; public bool Enabled, WindowOnly; public int Seconds = 120, Fps = 30, Mbps = 8;
+        public string File, Name, Audio = "both", Resolution = "native"; public bool Enabled, WindowOnly, Hdr, Whole; public int SystemVolume = 100, MicrophoneVolume = 100, Seconds = 120, Fps = 30, Mbps = 8;
         public override string ToString() { return Name; }
-        internal string Line { get { return string.Join("|", new[] { File, Enabled ? "1" : "0", Seconds.ToString(CultureInfo.InvariantCulture), Fps.ToString(CultureInfo.InvariantCulture), Mbps.ToString(CultureInfo.InvariantCulture), Audio, Resolution, WindowOnly ? "1" : "0", Name }); } }
+        internal string Line { get { return string.Join("|", new[] { File, Enabled ? "1" : "0", Seconds.ToString(CultureInfo.InvariantCulture), Fps.ToString(CultureInfo.InvariantCulture), Mbps.ToString(CultureInfo.InvariantCulture), Audio, Resolution, WindowOnly ? "1" : "0", SystemVolume.ToString(CultureInfo.InvariantCulture), MicrophoneVolume.ToString(CultureInfo.InvariantCulture), Hdr ? "1" : "0", Whole ? "1" : "0", Name }); } }
         internal static GameProfile Parse(string line)
         {
-            var p = line.Split(new[] { '|' }, 9); int seconds, fps, mbps;
-            if (p.Length != 9 || !GameCatalog.ValidExtra(p[0]) || p[0].Length == 0 || p[0].Length > 260 || !int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out seconds) || !int.TryParse(p[3], NumberStyles.None, CultureInfo.InvariantCulture, out fps) || !int.TryParse(p[4], NumberStyles.None, CultureInfo.InvariantCulture, out mbps) || !new[] { "both", "system", "microphone", "none" }.Contains(p[5]) || !new[] { "native", "1080", "720" }.Contains(p[6])) return null;
-            string name = GameCatalog.CleanName(p[8]); return new GameProfile { File = p[0].ToLowerInvariant(), Name = name.Length == 0 ? p[0] : name, Enabled = p[1] == "1", Seconds = Math.Max(10, Math.Min(600, seconds)), Fps = fps == 60 ? 60 : 30, Mbps = Math.Max(2, Math.Min(30, mbps)), Audio = p[5], Resolution = p[6], WindowOnly = p[7] == "1" };
+            var p = line.Split(new[] { '|' }, 13); int seconds, fps, mbps, system, microphone;
+            if (p.Length != 13 || !GameCatalog.ValidExtra(p[0]) || p[0].Length == 0 || p[0].Length > 260 || !int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out seconds) || !int.TryParse(p[3], NumberStyles.None, CultureInfo.InvariantCulture, out fps) || !int.TryParse(p[4], NumberStyles.None, CultureInfo.InvariantCulture, out mbps) || !int.TryParse(p[8], NumberStyles.None, CultureInfo.InvariantCulture, out system) || !int.TryParse(p[9], NumberStyles.None, CultureInfo.InvariantCulture, out microphone) || !new[] { "both", "system", "microphone", "none" }.Contains(p[5]) || !new[] { "native", "1080", "720" }.Contains(p[6])) return null;
+            string name = GameCatalog.CleanName(p[12]); return new GameProfile { File = p[0].ToLowerInvariant(), Name = name.Length == 0 ? p[0] : name, Enabled = p[1] == "1", Seconds = Math.Max(10, Math.Min(600, seconds)), Fps = fps == 60 ? 60 : 30, Mbps = Math.Max(2, Math.Min(30, mbps)), Audio = p[5], Resolution = p[6], WindowOnly = p[7] == "1", SystemVolume = Math.Min(100, system), MicrophoneVolume = Math.Min(100, microphone), Hdr = p[10] == "1", Whole = p[11] == "1" };
         }
     }
     public sealed partial class Settings
@@ -65,12 +65,12 @@ namespace ReplayLite
             if (Profiles.Count >= ProfileLimit) { int old = Profiles.FindIndex(p => !p.Enabled); if (old < 0) return false; Profiles.RemoveAt(old); }
             var profile = new GameProfile { File = key, Name = name }; CopyTo(profile); Profiles.Add(profile); return true;
         }
-        internal void CopyTo(GameProfile p) { p.Seconds = Seconds; p.Fps = Fps; p.Mbps = Mbps; p.Audio = Audio; p.Resolution = Resolution; p.WindowOnly = WindowOnly; }
+        internal void CopyTo(GameProfile p) { p.Seconds = Seconds; p.Fps = Fps; p.Mbps = Mbps; p.Audio = Audio; p.Resolution = Resolution; p.WindowOnly = WindowOnly; p.SystemVolume = SystemVolume; p.MicrophoneVolume = MicrophoneVolume; p.Hdr = Hdr; p.Whole = Whole; }
         internal Settings For(string path)
         {
             var p = Profile(path); if (p == null || !p.Enabled) return this;
-            var copy = (Settings)MemberwiseClone(); copy.Seconds = p.Seconds; copy.Fps = p.Fps; copy.Mbps = p.Mbps; copy.Audio = p.Audio; copy.Resolution = p.Resolution; copy.WindowOnly = p.WindowOnly; return copy;
+            var copy = (Settings)MemberwiseClone(); copy.Seconds = p.Seconds; copy.Fps = p.Fps; copy.Mbps = p.Mbps; copy.Audio = p.Audio; copy.Resolution = p.Resolution; copy.WindowOnly = p.WindowOnly; copy.SystemVolume = p.SystemVolume; copy.MicrophoneVolume = p.MicrophoneVolume; copy.Hdr = p.Hdr; copy.Whole = p.Whole; return copy;
         }
-        internal string CaptureKey { get { return Seconds + "|" + Fps + "|" + Mbps + "|" + Audio + "|" + Resolution; } }
+        internal string CaptureKey { get { return Seconds + "|" + Fps + "|" + Mbps + "|" + Audio + "|" + Resolution + "|" + SystemVolume + "|" + MicrophoneVolume + "|" + Hdr + "|" + Whole; } }
     }
 }

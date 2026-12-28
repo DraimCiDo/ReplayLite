@@ -61,12 +61,13 @@ namespace ReplayLite
             Text = "ReplayLite v" + appVersion; ClientSize = new Size(1136, 644); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen; BackColor = Theme.Background; ForeColor = Theme.Text; Font = new Font("Segoe UI", 10); AutoScaleMode = AutoScaleMode.None;
             RebuildBranding(); DoubleBuffered = true;
-            sidebar.SetBounds(0, 0, 200, 644); sidebar.BackColor = Theme.Background; Controls.Add(sidebar); var divider = new Panel { BackColor = Theme.Border }; divider.SetBounds(199, 0, 1, 644); sidebar.Controls.Add(divider);
+            sidebar.SetBounds(0, 0, 200, 644); sidebar.BackColor = Theme.Background; Controls.Add(sidebar); divider.BackColor = Theme.Border; divider.SetBounds(199, 0, 1, 644); sidebar.Controls.Add(divider);
             appLogo.SetBounds(18, 20, 30, 30); appLogo.SizeMode = PictureBoxSizeMode.Zoom; appLogo.BackColor = Theme.Background; appLogo.AccessibleName = "ReplayLite"; sidebar.Controls.Add(appLogo);
             appName.Text = "ReplayLite"; appName.VersionText = "v" + appVersion; appName.SetBounds(56, 10, 134, 48); appName.Font = new Font("Segoe UI", 13, FontStyle.Bold); appName.BackColor = Theme.Background; appName.ForeColor = Theme.Text; sidebar.Controls.Add(appName);
             NavigationButton(recordButton, "video", L.T("Запись"), 76); NavigationButton(libraryButton, "clapperboard", L.T("Повторы"), 114); NavigationButton(highlightsButton, "mark-kill", L.T("Хайлайты"), 152); NavigationButton(settingsGear, "settings", L.T("Настройки"), 190);
             for (int i = 0; i < 7; i++) { int tab = i; var item = new ActionButton(); StyleButton(item, L.T(SettingsTabs[i]), settingsPage, 131 * SettingsOrder[i], 0, 122, 34, false); item.IconName = SettingsIcons[i]; item.Menu = true; item.Radius = 17; item.Font = new Font("Segoe UI", 9); item.BackColor = Theme.Background; item.AccessibleName = L.T(settingsTitles[i]); Tip(item, L.T(settingsTitles[i])); item.Click += delegate { SelectSettingsTab(tab); }; settingsTabs.Add(item); }
             NavigationButton(update, "download", L.T("Обновления"), 596); update.AccessibleName = L.T("Проверить обновления"); update.Click += async delegate { await OpenUpdates(); };
+            BuildSidebarToggle();
             recordButton.Click += delegate { ShowSettings(false); }; settingsGear.Click += delegate { ShowSettings(true); }; settingsBack.Click += delegate { NavigateBack(); };
             libraryButton.Click += delegate { if (player != null && !highlightsView) ClosePlayer(); else ShowLibrary(); }; highlightsButton.Click += delegate { if (player != null && highlightsView) ClosePlayer(); else ShowLibrary(true); };
             dock.SetBounds(214, 14, 908, 86); dock.BackColor = Theme.Background; Controls.Add(dock); badge.SetBounds(972, 110, 150, 28); badge.BackColor = Theme.Background; Controls.Add(badge);
@@ -102,7 +103,7 @@ namespace ReplayLite
             Deactivate += delegate { CancelHotkeyCapture(); };
             Resize += delegate { LibraryVisibilityChanged(); if (WindowState == FormWindowState.Minimized) { CancelHotkeyCapture(); StopAnimations(); } };
             FormClosing += async delegate(object sender, FormClosingEventArgs e) { if (quitting) return; if (e.CloseReason == CloseReason.WindowsShutDown) { EndWindowsSession(); return; } e.Cancel = true; if (settings.CloseToTray) Hide(); else await Quit(); };
-            ScaleUi(); LocalizedUi.Attach(this); LocalizedUi.Attach(tray.ContextMenuStrip, this); L.Changed += LanguageChanged;
+            ScaleUi(); ApplySidebar(); ApplyTransparency(); LocalizedUi.Attach(this); LocalizedUi.Attach(tray.ContextMenuStrip, this); L.Changed += LanguageChanged;
             Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
             Microsoft.Win32.SystemEvents.SessionSwitch += SessionChanged;
         }
@@ -120,7 +121,7 @@ namespace ReplayLite
         { LabelAt(card, title, 18, y + 4, 106, 20, 9, false, Theme.Muted); value.SetBounds(112, y, 90, 26); value.TextAlign = ContentAlignment.MiddleRight; value.Font = new Font("Segoe UI", 11, FontStyle.Bold); value.ForeColor = Theme.Text; value.BackColor = Theme.Card; value.Text = "—"; card.Controls.Add(value); }
         int SelectedSeconds { get { return duration.SelectedIndex == 0 ? 30 : duration.SelectedIndex == 2 ? 300 : duration.SelectedIndex == 3 ? 600 : 120; } }
         static string ClockTime(double seconds) { return TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(@"m\:ss", System.Globalization.CultureInfo.InvariantCulture); }
-        bool SelectedMonitorSupported { get { return display.SelectedIndex >= 0 && display.SelectedIndex < monitors.Count && monitors[display.SelectedIndex].CanCapture; } }
+        bool SelectedMonitorSupported { get { return display.SelectedIndex >= 0 && display.SelectedIndex < monitors.Count && monitors[display.SelectedIndex].CanEncode(settings.Encoder); } }
         void ShowSettings(bool show)
         {
             if (libraryOpen) CloseLibrary();
@@ -229,7 +230,7 @@ namespace ReplayLite
             if (text == L.T("Накапливаем первые кадры…")) stateDetail.Text = L.T("Запись началась. Через несколько секунд\nпоявится возможность сохранить первый повтор.");
             if (status == TrayState.Recording && recorder != null && recorder.AudioDegraded && !text.StartsWith(L.T("Сохранено:"))) stateDetail.Text = L.T("Звук: ") + recorder.AudioSummary + L.T(". Запись продолжается.\nНедоступные устройства подключатся автоматически.");
             if (status == TrayState.Idle && !SelectedMonitorSupported)
-            { state.Text = L.T("Выберите экран для записи"); stateDetail.Text = L.T("В «Настройках» выберите монитор NVIDIA.\nСейчас выбранный экран недоступен для записи."); }
+            { state.Text = L.T("Выберите экран для записи"); stateDetail.Text = L.T("Видеокарта этого экрана не поддерживается.\nВ разделе «Видео» можно выбрать кодировщик «Процессор»."); }
             badge.Set(status == TrayState.Recording ? L.T("Идёт запись") : status == TrayState.Saving ? L.T("Подождите…") : status == TrayState.Error ? L.T("Ошибка") : L.T("Не записывает"), status == TrayState.Recording ? Theme.Accent : status == TrayState.Saving ? Theme.Blue : status == TrayState.Error ? Theme.Red : Theme.Muted);
             if (trayState != status) { trayState = status; RefreshTrayIcon(); }
             var tooltip = "ReplayLite — " + text; SetTrayCaption(tooltip);
@@ -260,8 +261,8 @@ namespace ReplayLite
             foreach (var monitor in monitors) display.Items.Add(monitor);
             if (monitors.Count == 0) { display.Items.Add(L.T("Мониторы не обнаружены")); display.SelectedIndex = 0; return; }
             int selected = monitors.FindIndex(m => !string.IsNullOrEmpty(previous) && m.Id == previous);
-            if (selected < 0) selected = monitors.FindIndex(m => m.CanCapture && m.Adapter == settings.DisplayAdapter && m.Output == settings.Display);
-            if (selected < 0) selected = monitors.FindIndex(m => m.CanCapture);
+            if (selected < 0) selected = monitors.FindIndex(m => m.CanEncode(settings.Encoder) && m.Adapter == settings.DisplayAdapter && m.Output == settings.Display);
+            if (selected < 0) selected = monitors.FindIndex(m => m.CanEncode(settings.Encoder));
             display.SelectedIndex = selected < 0 ? 0 : selected;
         }
         void UpdateHotkeyLabels()
@@ -299,13 +300,13 @@ namespace ReplayLite
             try
             {
                 if (recorder == null && waitGame && !background) { waitGame = false; SetState(L.T("Готово к записи")); }
-                else if (recorder != null) { SetState(L.T("Останавливаем запись…"), TrayState.Saving); await StopRecorder(); SetState(L.T("Запись остановлена")); }
+                else if (recorder != null) { SetState(L.T(recorder.Config.Whole ? "Сохраняем полную запись…" : "Останавливаем запись…"), TrayState.Saving); await StopRecorder(); SetState(L.T("Запись остановлена")); }
                 else
                 {
                     var config = settings.For(GamePath); IntPtr window = config.WindowOnly && game != null ? GameWindows.Find(game.Pid) : IntPtr.Zero;
                     if (!Path.IsPathRooted(folder.Text)) throw new ArgumentException(L.T("Укажи абсолютный путь папки повторов."));
                     var selectedMonitor = display.SelectedIndex >= 0 && display.SelectedIndex < monitors.Count ? monitors[display.SelectedIndex] : null;
-                    if (selectedMonitor == null || !selectedMonitor.CanCapture) throw new InvalidOperationException(L.T("Выбери монитор, подключённый к видеокарте NVIDIA."));
+                    if (selectedMonitor == null || !selectedMonitor.CanEncode(settings.Encoder)) throw new InvalidOperationException(L.T("Выберите монитор на видеокарте NVIDIA, AMD или Intel либо кодировщик «Процессор · x264»."));
                     ReadCaptureOptions(); settings.Save(); config = settings.For(GamePath);
                     if (config.WindowOnly && window == IntPtr.Zero) { waitGame = true; busy = false; SetState(L.T("Ждём игру")); return; }
                     waitGame = false; appliedKey = RecordingKey(); Inputs(false); SetState(L.T("Запускаем запись…"), TrayState.Saving);
@@ -363,7 +364,7 @@ namespace ReplayLite
             try { await current.StopAsync(); }
             finally
             {
-                current.Dispose(); recorder = null; appliedKey = null; windowLostShown = false; Inputs(true); lastAudioSummary = null;
+                FinishWhole(current); current.Dispose(); recorder = null; appliedKey = null; windowLostShown = false; Inputs(true); lastAudioSummary = null;
                 series.Clear(); gameStarted = false; bufferReady = false; progress.Value = 0; bufferValue.Text = "0:00 / " + ClockTime(SelectedSeconds); diskValue.Text = L.T("0 МБ"); cpuValue.Text = ramValue.Text = "—"; UpdateOptionsSummary();
             }
         }
@@ -375,7 +376,7 @@ namespace ReplayLite
             if (recorder.NeedsRecovery) { ScheduleRecovery(); return; }
             if (recorder.BufferedSeconds <= 0) { UpdateSaveAvailability(0); SetState(L.T("Накапливаем первые кадры…"), TrayState.Recording); return; }
             saving = true; string game = recorder.Game; SetState(L.T("Сохраняю повтор…"), TrayState.Saving);
-            try { var current = recorder; var output = await current.SaveAsync(); lastReplay = output; if (!testing) RegisterClip(output, game, current.SavedKills); RefreshBufferMetrics(); progress.FinishAnimation(); SetState(L.T("Сохранено: ") + Path.GetFileName(output)); if (!testing) { if (settings.SaveNotification) { lastBalloonWasUpdate = false; tray.ShowBalloonTip(3000, L.T("Повтор сохранён"), output, ToolTipIcon.Info); } if (settings.SaveSound) { var feedback = SaveFeedback.PlayAsync(settings.FeedbackTone, settings.FeedbackVolume); } } }
+            try { var current = recorder; var output = await current.SaveAsync(); lastReplay = output; if (!testing) RegisterClip(output, game, current.SavedKills); PublishClip(output, game, current.SavedKills, false); RefreshBufferMetrics(); progress.FinishAnimation(); SetState(L.T("Сохранено: ") + Path.GetFileName(output)); if (!testing) { if (settings.SaveNotification) { lastBalloonWasUpdate = false; tray.ShowBalloonTip(3000, L.T("Повтор сохранён"), output, ToolTipIcon.Info); } if (settings.SaveSound) { var feedback = SaveFeedback.PlayAsync(settings.FeedbackTone, settings.FeedbackVolume); } } }
             catch (Exception e) { if (!automatic) ShowError(e.Message); SetState(L.T("Ошибка сохранения"), TrayState.Error); }
             finally { saving = false; series.Clear(); SyncActions(); }
         }
@@ -514,7 +515,7 @@ namespace ReplayLite
         }
         void ReleaseUi()
         {
-            if (released) return; released = true; if (games != null) { games.Dispose(); games = null; } if (highlightSource != null) { highlightSource.Dispose(); highlightSource = null; } DisposeLibrary(); L.Changed -= LanguageChanged; updateCancel.Cancel(); updateCancel.Dispose(); timer.Stop(); timer.Dispose(); StopAnimations();
+            if (released) return; released = true; if (games != null) { games.Dispose(); games = null; } if (highlightSource != null) { highlightSource.Dispose(); highlightSource = null; } if (remote != null) { remote.Dispose(); remote = null; } if (extraMenu != null) { extraMenu.Dispose(); extraMenu = null; } DisposeLibrary(); L.Changed -= LanguageChanged; updateCancel.Cancel(); updateCancel.Dispose(); timer.Stop(); timer.Dispose(); StopAnimations();
             Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
             Microsoft.Win32.SystemEvents.SessionSwitch -= SessionChanged;
             if (IsHandleCreated) { Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); }

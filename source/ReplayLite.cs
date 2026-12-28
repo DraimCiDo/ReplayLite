@@ -107,7 +107,7 @@ namespace ReplayLite
         Task pump;
         volatile bool disposed;
         long capturedBytes;
-        public readonly bool SystemAudio;
+        public readonly bool SystemAudio; internal string Title;
         public volatile bool Available;
         public volatile string Warning, Failure;
         public long CapturedBytes { get { var current = source; return Interlocked.Read(ref capturedBytes) + (current == null ? 0 : current.CapturedBytes); } }
@@ -187,7 +187,7 @@ namespace ReplayLite
     {
         public string Name; public double Start, End;
     }
-    public sealed class Recorder : IDisposable
+    public sealed partial class Recorder : IDisposable
     {
         public readonly Settings Config;
         readonly string ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "ffmpeg.exe");
@@ -204,7 +204,6 @@ namespace ReplayLite
         readonly Func<string, long> availableSpace;
         readonly List<ClipMark> marks = new List<ClipMark>(); internal int SavedKills { get; private set; }
         double savedEnd;
-        public volatile string Game = "";
         int nextSegmentNumber;
         double timestampOffset;
         volatile bool recovering;
@@ -224,7 +223,7 @@ namespace ReplayLite
         internal bool WindowLost { get { return Window != IntPtr.Zero && !GameWindows.Exists(Window); } }
         internal bool WindowBlack { get; private set; }
         internal bool CanSave { get { return Running || (WindowLost && process != null && !stopping && session != null && Failure == null); } }
-        internal string CaptureNote { get { return Window != IntPtr.Zero || graphicsCapture == Shrinks ? null : Shrinks ? L.T("Видеокарта не смогла уменьшить картинку: работает процессор.\nНагрузка выше обычной.") : L.T("Используется резервный захват Windows Graphics Capture.\nКадры кодируются на видеокарте."); } }
+        internal string CaptureNote { get { return softwareFrames ? L.T("Видеокарта не приняла кадры напрямую: их передаёт процессор.\nНагрузка выше обычной.") : Window != IntPtr.Zero || graphicsCapture == Shrinks ? null : Shrinks ? L.T("Видеокарта не смогла уменьшить картинку: работает процессор.\nНагрузка выше обычной.") : L.T("Используется резервный захват Windows Graphics Capture.\nКадры кодируются на видеокарте."); } }
         internal bool WindowChanged()
         {
             var size = GameWindows.ClientSize(Window); var next = size.IsEmpty ? canvas : GameWindows.Fit(size, Config.Resolution);
@@ -239,8 +238,8 @@ namespace ReplayLite
         public bool Running { get { return process != null && !process.HasExited && !stopping; } }
         public double CpuSeconds { get { try { return process.TotalProcessorTime.TotalSeconds; } catch { return 0; } } }
         public long Memory { get { try { process.Refresh(); return process.WorkingSet64; } catch { return 0; } } }
-        public long DiskBytes { get { lock (gate) { return session == null || !Directory.Exists(session) ? 0 : Directory.GetFiles(session, "*" + SegmentExtension).Sum(p => new FileInfo(p).Length); } } }
-        string SegmentExtension { get { return Config.Codec == "av1" ? ".mkv" : ".ts"; } }
+        public long DiskBytes { get { lock (gate) { return session == null || !Directory.Exists(session) ? 0 : Directory.GetFiles(session, "*" + SegmentExtension).Sum(p => { try { return new FileInfo(p).Length; } catch (FileNotFoundException) { return 0; } }) + wholeStored; } } }
+        string SegmentExtension { get { return Config.ActualCodec == "av1" ? ".mkv" : ".ts"; } }
         public int SegmentCount { get { lock (gate) { return session == null || !Directory.Exists(session) ? 0 : Directory.GetFiles(session, "s*" + SegmentExtension).Length; } } }
         public long[] AudioBytes { get { return audio.Select(a => a.CapturedBytes).ToArray(); } }
         public bool AudioDegraded { get { return audio.Any(a => !a.Available); } }
@@ -260,12 +259,12 @@ namespace ReplayLite
         {
             return graphics
                 ? "gfxcapture=" + (Window != IntPtr.Zero ? "hwnd=" + Window.ToInt64() : "hmonitor=" + captureMonitor.ToInt64()).ToString(CultureInfo.InvariantCulture) + ":max_framerate=" + Config.Fps + ":capture_cursor=" + (Config.CaptureCursor ? "1" : "0") + ":display_border=0"
-                : "ddagrab=output_idx=" + Config.Display + ":framerate=" + Config.Fps + ":draw_mouse=" + (Config.CaptureCursor ? "1" : "0");
+                : "ddagrab=output_idx=" + Config.Display + ":framerate=" + Config.Fps + ":draw_mouse=" + (Config.CaptureCursor ? "1" : "0") + (Hdr ? ":output_fmt=10bit" : "");
         }
         string VideoGraph()
         {
-            string source = CaptureSource(UseGraphics); if (!UseGraphics) return source + (Shrinks ? Config.ScaleFilter : "");
-            return Window == IntPtr.Zero && !Shrinks || canvas.IsEmpty ? source : source + ":width=" + canvas.Width + ":height=" + canvas.Height + ":resize_mode=scale_aspect:scale_mode=bicubic";
+            string source = CaptureSource(UseGraphics); if (!UseGraphics) return source + (Shrinks ? Config.ScaleFilter : "") + VideoEncoder.Input(Encoder, softwareFrames, Shrinks);
+            return (Window == IntPtr.Zero && !Shrinks || canvas.IsEmpty ? source : source + ":width=" + canvas.Width + ":height=" + canvas.Height + ":resize_mode=scale_aspect:scale_mode=bicubic") + VideoEncoder.Input(Encoder, softwareFrames, false);
         }
         internal static bool ImageHasContent(byte[] pixels)
         {
@@ -359,9 +358,9 @@ namespace ReplayLite
                 Failure = null; captureFault = null; endRequested = false; lock (logGate) errors.Clear(); CheckSpace();
                 if (captureLauncher == null)
                 {
-                    var monitor = MonitorCatalog.Enumerate().FirstOrDefault(m => m.CanCapture && (!string.IsNullOrEmpty(Config.MonitorId) ? string.Equals(m.Id, Config.MonitorId, StringComparison.OrdinalIgnoreCase) : m.Adapter == Config.DisplayAdapter && m.Output == Config.Display));
+                    var monitor = MonitorCatalog.Enumerate().FirstOrDefault(m => m.CanEncode(Config.Encoder) && (!string.IsNullOrEmpty(Config.MonitorId) ? string.Equals(m.Id, Config.MonitorId, StringComparison.OrdinalIgnoreCase) : m.Adapter == Config.DisplayAdapter && m.Output == Config.Display));
                     if (monitor == null) throw new CaptureUnavailableException(L.T("Выбранный монитор временно недоступен."));
-                    Config.DisplayAdapter = monitor.Adapter; Config.Display = monitor.Output; Config.Rotation = monitor.Rotation; captureMonitor = monitor.Handle; Source = new System.Drawing.Size(monitor.Width, monitor.Height);
+                    Config.DisplayAdapter = monitor.Adapter; Config.Display = monitor.Output; Config.Rotation = monitor.Rotation; captureMonitor = monitor.Handle; HdrScreen = monitor.Hdr; Encoder = Config.Encoder == "x264" ? VideoEncoder.Processor : VideoEncoder.ForVendor(monitor.Vendor); Source = new System.Drawing.Size(monitor.Width, monitor.Height);
                     if (graphicsCapture && captureMonitor == IntPtr.Zero) throw new CaptureUnavailableException(L.T("Windows не вернула дескриптор выбранного монитора."));
                 }
                 if (Window != IntPtr.Zero && (Source = GameWindows.ClientSize(Window)).IsEmpty) throw new CaptureUnavailableException(L.T("Окно игры закрыто или свёрнуто."));
@@ -370,17 +369,17 @@ namespace ReplayLite
                 Config.ValidatePreferences();
                 if (Config.Audio == "both" || Config.Audio == "system") audio.Add(new AudioPipe(true, Config.SystemDevice, Config.SystemVolume));
                 if (Config.Audio == "both" || Config.Audio == "microphone") audio.Add(new AudioPipe(false, Config.MicrophoneDevice, Config.MicrophoneVolume));
+                if (Config.Audio != "none") foreach (var device in ExtraDevice.Parse(Config.ExtraAudio)) if (!(device.System ? Config.SystemDevice : Config.MicrophoneDevice).Equals(device.Id)) audio.Add(new AudioPipe(device.System, device.Id, device.System ? Config.SystemVolume : Config.MicrophoneVolume) { Title = AudioChoice.NameOf(device.Id) });
                 foreach (var a in audio) a.Start();
                 var args = new List<string> { "-hide_banner", "-loglevel", "warning", "-y", "-filter_threads", "1", "-filter_complex_threads", "1", "-init_hw_device", "d3d11va=capture:" + Config.DisplayAdapter, "-filter_hw_device", "capture" };
                 foreach (var a in audio) args.AddRange(new[] { "-thread_queue_size", "32", "-probesize", "32", "-analyzeduration", "0", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", a.InputPath });
                 string graph = VideoGraph() + "[v]";
-                bool tracks = audio.Count == 2 && Config.SeparateTracks;
-                if (audio.Count == 2) graph += (tracks ? ";[0:a]asplit=2[s0][s1];[1:a]asplit=2[m0][m1];[s0][m0]" : ";[0:a][1:a]") + "amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95:latency=1[a]";
-                args.AddRange(new[] { "-filter_complex", graph, "-map", "[v]", "-c:v", Config.Codec + "_nvenc", "-preset", "p1", "-tune", "ll", "-rc", Config.RateControl, "-b:v", Config.Mbps + "M", "-maxrate", Config.Mbps + "M", "-bufsize", (Config.Mbps * 2) + "M", "-g", (Config.Fps * 2).ToString(), "-force_key_frames", "expr:gte(t,n_forced*2)", "-bf", "0", "-rc-lookahead", "0", "-surfaces", "4", "-enc_time_base:v", "1:" + Config.Fps.ToString(CultureInfo.InvariantCulture), "-fps_mode", "vfr" });
-                if (audio.Count == 2) args.AddRange(tracks ? new[] { "-map", "[a]", "-map", "[s1]", "-map", "[m1]" } : new[] { "-map", "[a]" });
-                else if (audio.Count == 1) args.AddRange(new[] { "-map", "0:a" });
+                bool tracks = audio.Count > 1 && Config.SeparateTracks; string[] maps; graph += AudioMix.Graph(audio.Select(a => !a.SystemAudio).ToArray(), Config.NoiseReduction, tracks, out maps); NameTracks(tracks);
+                args.AddRange(new[] { "-filter_complex", graph, "-map", "[v]" }); args.AddRange(VideoEncoder.Arguments(Encoder, Config.ActualCodec, Config.RateControl, Hdr)); args.AddRange(VideoEncoder.Rate(Encoder, Config.RateControl, Config.Mbps));
+                args.AddRange(new[] { "-g", (Config.Fps * 2).ToString(), "-force_key_frames", "expr:gte(t,n_forced*2)", "-bf", "0", "-enc_time_base:v", "1:" + Config.Fps.ToString(CultureInfo.InvariantCulture), "-fps_mode", "vfr" });
+                foreach (string map in maps) args.AddRange(new[] { "-map", map });
                 if (audio.Count > 0) args.AddRange(new[] { "-c:a", "aac", "-b:a", "160k", "-threads:a", "1" });
-                args.AddRange(new[] { "-f", "segment", "-segment_format", Config.Codec == "av1" ? "matroska" : "mpegts", "-segment_time", "2", "-segment_start_number", nextSegmentNumber.ToString(CultureInfo.InvariantCulture), "-segment_list", "segments.csv", "-segment_list_type", "csv", "-segment_list_size", ((Config.Seconds / 2) + 4).ToString(), "-segment_list_flags", "+live", "-reset_timestamps", "1", "s%09d" + SegmentExtension });
+                args.AddRange(new[] { "-f", "segment", "-segment_format", Config.ActualCodec == "av1" ? "matroska" : "mpegts", "-segment_time", "2", "-segment_start_number", nextSegmentNumber.ToString(CultureInfo.InvariantCulture), "-segment_list", "segments.csv", "-segment_list_type", "csv", "-segment_list_size", ((Config.Seconds / 2) + 4).ToString(), "-segment_list_flags", "+live", "-reset_timestamps", "1", "s%09d" + SegmentExtension });
                 token.ThrowIfCancellationRequested(); Native.ThrowIfSessionEnding();
                 process = captureLauncher == null ? Launch(ffmpeg, args, session, Log) : captureLauncher(args, session, Log);
                 launched = true;
@@ -391,18 +390,19 @@ namespace ReplayLite
                     await Task.Delay(100, token);
                     Native.ThrowIfSessionEnding();
                     if (Failure != null) throw new Exception(Failure);
-                    if (process.HasExited) throw new Exception(L.T("Захват не запущен. Проверь экран и драйвер NVIDIA."));
-                    lock (gate) { var completed = ReadCurrentSegments(); if (completed.Count > 0) { lastCompletedSegment = completed.Last().Name; lastProgressTick = Stopwatch.GetTimestamp(); return; } }
+                    if (process.HasExited) throw new Exception(L.T("Захват не запущен. Проверьте экран и драйвер видеокарты."));
+                    lock (gate) { var completed = ReadCurrentSegments(); if (completed.Count > 0) { lastCompletedSegment = completed.Last().Name; lastProgressTick = Stopwatch.GetTimestamp(); encoderFailures = 0; NextWholeGroup(); return; } }
                 }
-                if (UseGraphics && (Window != IntPtr.Zero || Shrinks)) { lastProgressTick = Stopwatch.GetTimestamp(); return; }
+                if (UseGraphics && (Window != IntPtr.Zero || Shrinks)) { lastProgressTick = Stopwatch.GetTimestamp(); NextWholeGroup(); return; }
                 throw new TimeoutException(L.T("За 16 секунд не появился видеобуфер."));
             }
             catch (Exception e) { startupError = e; }
             await StopPipelineAsync();
+            if (launched && Encoder == VideoEncoder.Intel && !(startupError is OperationCanceledException) && ++encoderFailures >= 2) softwareFrames = true;
             if (!(startupError is OperationCanceledException))
             {
                 string diagnostic = startupError.Message + "\n" + ErrorLog;
-                if (CaptureRecovery.UnsupportedEncoder(diagnostic)) throw new IOException(L.T("Видеокарта или драйвер не поддерживает выбранный кодек ") + Config.Codec.ToUpperInvariant() + L.T(". Выберите другой кодек в настройках видео.\n") + diagnostic, startupError);
+                if ((Encoder != VideoEncoder.Intel || softwareFrames) && CaptureRecovery.UnsupportedEncoder(diagnostic)) throw new IOException(L.T("Видеокарта или драйвер не поддерживает выбранный кодек ") + Config.ActualCodec.ToUpperInvariant() + " (" + VideoEncoder.Title(Encoder) + ")" + L.T(". Выберите другой кодек в настройках видео.\n") + diagnostic, startupError);
                 if (startupError is TimeoutException) throw new TimeoutException(diagnostic, startupError);
                 if (launched || startupError is CaptureUnavailableException) throw new CaptureUnavailableException(diagnostic, startupError);
                 throw new IOException(diagnostic, startupError);
@@ -459,7 +459,7 @@ namespace ReplayLite
                     }
                     if (process.HasExited) { captureFault = L.T("Процесс захвата завершился."); return; }
                     foreach (var a in audio) if (a.Failure != null) { Failure = L.T("Ошибка аудиоустройства: ") + a.Failure; return; }
-                    var completed = ReadCurrentSegments();
+                    var completed = ReadCurrentSegments(); Track(completed);
                     if (completed.Count > 0 && completed.Last().Name != lastCompletedSegment)
                     { lastCompletedSegment = completed.Last().Name; lastProgressTick = Stopwatch.GetTimestamp(); }
                     // WGC may legitimately wait on a static desktop; DDA is configured to produce regular frames.
@@ -472,8 +472,10 @@ namespace ReplayLite
                     {
                         bool consumed = savedLastSegment != null && string.CompareOrdinal(Path.GetFileName(all[i]), savedLastSegment) <= 0;
                         if (consumed) TryDeleteConsumed(all[i]);
-                        else if (i < all.Length - keep) File.Delete(all[i]);
+                        else if (i < all.Length - keep) Drop(all[i]);
                     }
+                    string wholeRoot; long reserve = WholeReserve(out wholeRoot); if (reserve > 0 && !wholeRoot.StartsWith(@"\\") && !string.Equals(wholeRoot, Path.GetPathRoot(session), StringComparison.OrdinalIgnoreCase)) { if (new DriveInfo(wholeRoot).AvailableFreeSpace < reserve + MinimumFreeBytes) { Failure = L.T("Заканчивается место для полной записи; запись остановлена."); return; } reserve = 0; }
+                    if (reserve > 0 && ReadFreeSpace() < reserve + MinimumFreeBytes) { Failure = L.T("Заканчивается место для полной записи; запись остановлена."); return; }
                     if (ReadFreeSpace() < MinimumFreeBytes) Failure = L.T("На диске осталось менее ") + (MinimumFreeBytes / 1048576) + L.T(" МБ; запись остановлена.");
                 }
             }
@@ -485,7 +487,7 @@ namespace ReplayLite
         {
             // A successfully exported clip must stay successful even if another process locks an old segment.
             // Maintain retries these files; the open segment and newer footage are never deleted.
-            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { Drop(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
         internal static string[] ChapterLines(ClipMark[] marks, double length)
         {
@@ -494,11 +496,6 @@ namespace ReplayLite
             for (int i = -1; i < marks.Length; i++)
                 lines.AddRange(new[] { "[CHAPTER]", "TIMEBASE=1/1000", "START=" + (i < 0 ? "0" : ms(marks[i].Time)), "END=" + ms(i + 1 < marks.Length ? marks[i + 1].Time : length), "title=" + (i < 0 ? L.T("Начало") : ClipMark.Title(marks[i].Kind) ?? L.T("Метка ") + (++manual).ToString(CultureInfo.InvariantCulture)) });
             return lines.ToArray();
-        }
-        string[] TrackTitles()
-        {
-            if (Config.Audio != "both" || !Config.SeparateTracks) return new string[0];
-            var titles = new[] { "Mix", "System", "Microphone" }; return Enumerable.Range(0, 3).SelectMany(i => new[] { "-metadata:s:a:" + i, "title=" + titles[i], "-metadata:s:a:" + i, "handler_name=" + titles[i] }).ToArray();
         }
         internal int MarkCount { get { lock (gate) { if (marks.Count == 0) return 0; var segments = ReadSegments(); double begin = segments.Count == 0 ? savedEnd : segments[0].Start; return marks.Count(m => m.Time >= begin); } } }
         internal bool AddMark(char kind = ClipMark.Manual)
@@ -511,7 +508,7 @@ namespace ReplayLite
                 string completed = segments.Count == 0 ? savedLastSegment : segments.Last().Name;
                 string open = Directory.GetFiles(session, "s*" + SegmentExtension).Select(Path.GetFileName).Where(name => completed == null || string.CompareOrdinal(name, completed) > 0).OrderBy(name => name, StringComparer.Ordinal).LastOrDefault();
                 double elapsed = open == null ? 0 : (DateTime.UtcNow - File.GetCreationTimeUtc(Path.Combine(session, open))).TotalSeconds;
-                double time = end + Math.Max(0, Math.Min(4, elapsed)); if (marks.Count > 0) time = Math.Max(time, marks[marks.Count - 1].Time + .05); marks.Add(new ClipMark { Time = time, Kind = kind }); return true;
+                double time = end + Math.Max(0, Math.Min(4, elapsed)); if (marks.Count > 0) time = Math.Max(time, marks[marks.Count - 1].Time + .05); marks.Add(new ClipMark { Time = time, Kind = kind }); if (Config.Whole && wholeMarks.Count < 1000) wholeMarks.Add(new ClipMark { Time = time, Kind = kind }); return true;
             }
         }
         public async Task<string> SaveAsync()
@@ -534,7 +531,7 @@ namespace ReplayLite
                 {
                     var a = ReadSegments();
                     if (a.Count == 0) throw new InvalidOperationException(L.T("Буфер пока пуст."));
-                    double end = a.Last().End;
+                    Track(a); double end = a.Last().End;
                     var selected = a.Where(s => s.End > end - Config.Seconds + 0.05).ToArray();
                     exportedLast = selected.Last().Name; exportedEnd = end;
                     snapshot = Path.Combine(session, "save-" + Guid.NewGuid().ToString("N"));
@@ -553,12 +550,7 @@ namespace ReplayLite
                 }
                 output = Config.ClipPath(DateTime.Now, game);
                 partial = output + ".partial." + Config.Container;
-                var log = new StringBuilder();
-                using (var remux = Launch(ffmpeg, new[] { "-hide_banner", "-loglevel", "warning", "-y", "-f", "concat", "-safe", "1", "-display_rotation:v:0", OutputRotation.ToString(CultureInfo.InvariantCulture), "-i", "list.ffconcat" }.Concat(chapters ? new[] { "-i", "chapters.txt" } : new string[0]).Concat(new[] { "-map", "0", "-c", "copy", "-bsf:a", "aac_adtstoasc" }).Concat(chapters ? new[] { "-map_chapters", "1" } : new string[0]).Concat(TrackTitles()).Concat(Config.Container == "mp4" ? new[] { "-movflags", "+faststart" } : new string[0]).Concat(new[] { partial }).ToArray(), snapshot, line => { lock (log) { if (log.Length < 12000) log.AppendLine(line); } }))
-                {
-                    await Task.Run(delegate { if (!remux.WaitForExit(60000)) { remux.Kill(); remux.WaitForExit(); throw new TimeoutException(L.T("Сохранение заняло больше минуты.")); } remux.WaitForExit(); });
-                    if (remux.ExitCode != 0) throw new IOException(L.T("Не удалось сохранить повтор.\n") + log);
-                }
+                await RemuxAsync(snapshot, chapters, partial, true, 60000);
                 File.Move(partial, output);
                 lock (gate)
                 {
@@ -592,7 +584,7 @@ namespace ReplayLite
                 await StopPipelineAsync(); token.ThrowIfCancellationRequested(); Native.ThrowIfSessionEnding();
                 lock (gate)
                 {
-                    var completed = ReadSegments();
+                    var completed = ReadSegments(); Track(completed);
                     retainedSegments.Clear(); retainedSegments.AddRange(completed);
                     timestampOffset = completed.Count == 0 ? 0 : completed.Last().End;
                     foreach (var path in Directory.GetFiles(session, "s*" + SegmentExtension))
@@ -676,8 +668,14 @@ namespace ReplayLite
             await StopPipelineAsync();
             // Await snapshots before deleting this session. Other instances' sessions are never touched.
             await saver.WaitAsync();
-            try { lock (gate) { if (session != null && Directory.Exists(session)) Directory.Delete(session, true); session = null; retainedSegments.Clear(); marks.Clear(); } }
-            catch (IOException) { }
+            try
+            {
+                if (Config.Whole && session != null && !Native.SessionEnding)
+                    try { await SaveWholeAsync(); }
+                    catch (Exception error) { string kept = session; session = null; throw new IOException(L.T("Не удалось собрать полную запись. Её части остались в папке: ") + kept + "\n" + error.Message, error); }
+                try { lock (gate) { if (session != null && Directory.Exists(session)) Directory.Delete(session, true); session = null; } } catch (IOException) { }
+                lock (gate) { retainedSegments.Clear(); marks.Clear(); whole.Clear(); wholeMarks.Clear(); wholeBytes = wholeStored = 0; }
+            }
             finally { saver.Release(); }
         }
         public void Dispose() { if (process != null) process.Dispose(); }

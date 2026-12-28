@@ -188,9 +188,9 @@ namespace ReplayLite
             const TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             if (Menu)
             {
-                int size = (int)Math.Round(18 * e.Graphics.DpiX / 96f), left = size * 2 / 3;
+                int size = (int)Math.Round(18 * e.Graphics.DpiX / 96f), left = Width < size * 3 ? (Width - size) / 2 : size * 2 / 3;
                 LucideAssets.Draw(e.Graphics, IconName, new Rectangle(left, (Height - size) / 2, size, size), Selected ? Theme.Accent : color);
-                TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left + size + left / 2, 0, Width - size - 2 * left + 4, Height), color, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                if (Width >= size * 3) TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left + size + left / 2, 0, Width - size - 2 * left + 4, Height), color, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
             else if (Image != null) e.Graphics.DrawImage(Image, ClientRectangle);
             else if (!string.IsNullOrEmpty(IconName)) { int size = (int)Math.Round(20 * e.Graphics.DpiX / 96f); LucideAssets.Draw(e.Graphics, IconName, new Rectangle((Width - size) / 2, (Height - size) / 2, size, size), color); }

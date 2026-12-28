@@ -22,7 +22,7 @@ namespace ReplayLite
         readonly ClipTimeline timeline = new ClipTimeline(); readonly ValueSlider volume = new ValueSlider { Value = 70 };
         readonly ThemeLabel time = new ThemeLabel(), range = new ThemeLabel(), status = new ThemeLabel();
         CancellationTokenSource waveCancel; readonly CancellationTokenSource cutCancel = new CancellationTokenSource(); bool cutting; int snapRequest; Task snapping = Task.FromResult(0);
-        internal event Action<string, int> Saved;
+        internal event Action<string, int> Saved; internal event Action<int> Step; readonly ActionButton previousClip = new ActionButton { IconName = "mark-previous" }, nextClip = new ActionButton { IconName = "mark-next" }, saveFrame = new ActionButton { IconName = "mark-frame" };
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 250 };
         readonly object frameGate = new object(); readonly Stopwatch clock = new Stopwatch();
         readonly ClipEntry clip; readonly ClipPreview preview;
@@ -46,7 +46,7 @@ namespace ReplayLite
         internal double SelectionEnd { get { return timeline.End; } }
         internal bool HasWaveform { get { return timeline.Peaks != null; } }
         internal List<ClipMark> Marks { get { return timeline.Marks; } }
-        internal IEnumerable<ActionButton> IconButtons { get { return new[] { play, previousMark, nextMark }; } }
+        internal IEnumerable<ActionButton> IconButtons { get { return new[] { play, previousMark, nextMark, previousClip, nextClip, saveFrame }; } }
         void Place(ActionButton button, string text, int x, int y, int width, bool accent)
         { button.Text = L.T(text); button.AccessibleName = L.T(text); button.SetBounds(x, y, width, 34); button.Font = new Font("Segoe UI", 9, accent ? FontStyle.Bold : FontStyle.Regular); button.BackColor = Theme.Background; button.Fill = accent ? Theme.Accent : Theme.Input; button.ForeColor = accent ? Theme.AccentText : Theme.Text; Controls.Add(button); }
         public ClipPlayer(ClipEntry clip, ClipPreview preview)
@@ -55,6 +55,8 @@ namespace ReplayLite
             surface.SetBounds(0, 0, 908, 328); surface.BackColor = Theme.Background; Controls.Add(surface);
             timeline.SetBounds(0, 334, 908, 48); timeline.AccessibleName = L.T("Позиция воспроизведения"); timeline.Duration = preview.Duration; timeline.Marks = preview.Marks; Controls.Add(timeline);
             Place(play, "Пауза", 0, 390, 40, false); Place(previousMark, "Предыдущая метка", 172, 390, 34, false); Place(nextMark, "Следующая метка", 210, 390, 34, false);
+            Place(previousClip, "Предыдущий повтор", 414, 390, 34, false); Place(nextClip, "Следующий повтор", 452, 390, 34, false); Place(saveFrame, "Сохранить кадр", 498, 390, 34, false);
+            previousClip.Click += delegate { if (Step != null && !cutting) Step(-1); }; nextClip.Click += delegate { if (Step != null && !cutting) Step(1); }; saveFrame.Click += async delegate { await SaveFrame(); };
             previousMark.Enabled = nextMark.Enabled = preview.Marks.Count > 0;
             time.SetBounds(48, 390, 118, 34); time.TextAlign = ContentAlignment.MiddleCenter; time.ForeColor = Theme.Muted; Controls.Add(time);
             volume.SetBounds(284, 393, 110, 28); volume.AccessibleName = L.T("Громкость плеера"); volume.BackColor = Theme.Background; Controls.Add(volume);
@@ -75,6 +77,23 @@ namespace ReplayLite
             volume.ValueChanged += delegate { if (output != null) output.Volume = volume.Value / 100f; };
             timer.Tick += delegate { ShowPosition(); };
             VisibleChanged += async delegate { if (!Visible) { Pause(); CancelWaveform(); } else if (timeline.Editing) await LoadWaveform(); };
+        }
+        internal async Task<string> SaveFrame()
+        {
+            if (cutting || disposed) return null; Pause(); double position = Position; saveFrame.Enabled = false;
+            try { await work; string path = await ClipTools.Frame(clip, position, cutCancel.Token); if (!disposed) status.Text = L.T("Сохранено: ") + Path.GetFileName(path); return path; }
+            catch (OperationCanceledException) { return null; }
+            catch (Exception error) { if (!disposed) status.Text = error.Message; return null; }
+            finally { if (!disposed) saveFrame.Enabled = true; }
+        }
+        protected override bool ProcessCmdKey(ref Message message, Keys key)
+        {
+            if (key == Keys.Space) play.PerformClick();
+            else if (key == Keys.Left || key == Keys.Right) { var pending = QueueSeek(Math.Max(0, Position + (key == Keys.Left ? -5 : 5))); }
+            else if (key == Keys.I || key == Keys.O) { if (!timeline.Editing && edit.Enabled) edit.PerformClick(); (key == Keys.I ? setStart : setEnd).PerformClick(); }
+            else if (key == Keys.S) saveFrame.PerformClick();
+            else if (key == Keys.PageUp) previousClip.PerformClick(); else if (key == Keys.PageDown) nextClip.PerformClick();
+            else return base.ProcessCmdKey(ref message, key); return true;
         }
         void ShowPosition() { if (!timeline.Dragging) timeline.Position = Position; time.Text = Stamp(Position) + " / " + Stamp(preview.Duration); }
         void ShowSummary()

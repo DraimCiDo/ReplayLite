@@ -87,7 +87,7 @@ namespace ReplayLite
         void RefreshMarkCount()
         {
             int count = recorder == null ? 0 : recorder.MarkCount;
-            markStatus.Text = L.T("Сочетание: ") + settings.MarkHotkey + "\n" + L.T("Меток в буфере: ") + count;
+            markStatus.Text = L.T("Сочетание: ") + settings.MarkHotkey + "\n" + L.T("Меток в буфере: ") + count; PublishState();
         }
         void SyncHighlights()
         {
@@ -140,7 +140,7 @@ namespace ReplayLite
         void StartGameWatcher()
         {
             if (testing || games != null || released || closing || !IsHandleCreated) return;
-            games = new GameWatcher(this, () => settings.GameExecutables, info => { var pending = GameStarted(info); }, GameExited); games.CheckNow();
+            games = new GameWatcher(this, () => settings.GameExecutables, info => { var pending = GameStarted(info); }, GameExited); games.CheckNow(); StartRemote();
         }
         bool ShouldStartForGame(GameInfo info) { return recorder == null && !busy && !closing && !updating && !Native.SessionEnding && (waitGame || (settings.AutoGame && handledGame != info.Pid)); }
         async Task GameStarted(GameInfo info)
@@ -202,18 +202,18 @@ namespace ReplayLite
             {
                 var shown = profile; if (shown == null || !shown.Enabled) { shown = new GameProfile(); settings.CopyTo(shown); }
                 profileOwn.Checked = profile != null && profile.Enabled; profileDuration.SelectedIndex = Math.Max(0, Array.IndexOf(Durations, shown.Seconds)); profileSound.SelectedIndex = Array.IndexOf(AudioModes, shown.Audio); profileFps.SelectedIndex = shown.Fps == 60 ? 1 : 0;
-                profileResolution.SelectedIndex = Array.IndexOf(Resolutions, shown.Resolution); profileRate.Value = shown.Mbps; profileWindow.Checked = shown.WindowOnly;
+                profileResolution.SelectedIndex = Array.IndexOf(Resolutions, shown.Resolution); profileRate.Value = shown.Mbps; profileWindow.Checked = shown.WindowOnly; profileSystemVolume.Value = shown.SystemVolume; profileMicrophoneVolume.Value = shown.MicrophoneVolume; profileHdr.Checked = shown.Hdr; profileWhole.Checked = shown.Whole;
             }
             finally { advancedSync = previous; }
             ProfileInputs();
         }
         void ProfileInputs()
-        { bool own = Selected != null && Selected.Enabled; profileOwn.Enabled = Selected != null; foreach (var control in new Control[] { profileDuration, profileSound, profileFps, profileResolution, profileRate, profileWindow }) control.Enabled = own; }
+        { bool own = Selected != null && Selected.Enabled; profileOwn.Enabled = Selected != null; foreach (var control in new Control[] { profileDuration, profileSound, profileFps, profileResolution, profileRate, profileWindow, profileSystemVolume, profileMicrophoneVolume, profileHdr, profileWhole }) control.Enabled = own; }
         void ProfileChanged(object sender, EventArgs e)
         {
             var profile = Selected; if (advancedSync || released || closing || recorder != null || busy || profile == null) return;
             if (sender == profileOwn) { profile.Enabled = profileOwn.Checked; if (profile.Enabled) settings.CopyTo(profile); ShowProfile(); }
-            else { profile.Seconds = Durations[profileDuration.SelectedIndex]; profile.Audio = AudioModes[profileSound.SelectedIndex]; profile.Fps = profileFps.SelectedIndex == 1 ? 60 : 30; profile.Resolution = Resolutions[profileResolution.SelectedIndex]; profile.Mbps = profileRate.Value; profile.WindowOnly = profileWindow.Checked; }
+            else { profile.Seconds = Durations[profileDuration.SelectedIndex]; profile.Audio = AudioModes[profileSound.SelectedIndex]; profile.Fps = profileFps.SelectedIndex == 1 ? 60 : 30; profile.Resolution = Resolutions[profileResolution.SelectedIndex]; profile.Mbps = profileRate.Value; profile.WindowOnly = profileWindow.Checked; profile.SystemVolume = profileSystemVolume.Value; profile.MicrophoneVolume = profileMicrophoneVolume.Value; profile.Hdr = profileHdr.Checked; profile.Whole = profileWhole.Checked; }
             UpdateOptionsSummary(); if (testing) return;
             try { settings.Save(); advancedNote.Text = ""; } catch (Exception error) { advancedNote.ForeColor = Theme.Red; advancedNote.Text = L.T("Не удалось сохранить настройки"); Tip(advancedNote, error.Message); }
         }

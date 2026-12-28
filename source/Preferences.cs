@@ -18,7 +18,7 @@ namespace ReplayLite
         public KeyBinding MarkHotkey = KeyBinding.DefaultMark;
         internal void LoadPreference(string key, string value)
         {
-            bool flag; int number;
+            bool flag; int number; if (LoadExtra(key, value)) return;
             switch (key)
             {
                 case "Language": if (value == "ru" || value == "en") Language = value; break;
@@ -50,7 +50,7 @@ namespace ReplayLite
         {
             return new[] { "Container=" + Container, "FilenameTemplate=" + FilenameTemplate, "Codec=" + Codec, "RateControl=" + RateControl, "Resolution=" + Resolution, "Palette=" + Palette, "Language=" + Language,
                 "CheckUpdatesOnStartup=" + CheckUpdatesOnStartup, "CloseToTray=" + CloseToTray, "StartMinimized=" + StartMinimized, "FeedbackVolume=" + FeedbackVolume, "FeedbackTone=" + FeedbackTone,
-                "Highlights=" + Highlights, "SaveSeries=" + SaveSeries, "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key, "WindowOnly=" + WindowOnly }.Concat(Profiles.Select(p => "GameProfile=" + p.Line)).ToArray();
+                "Highlights=" + Highlights, "SaveSeries=" + SaveSeries, "AutoGame=" + AutoGame, "SeparateTracks=" + SeparateTracks, "LimitStorage=" + LimitStorage, "StorageLimitGb=" + StorageLimitGb, "GameExecutables=" + GameExecutables, "MarkModifiers=" + MarkHotkey.Modifiers, "MarkKey=" + (int)MarkHotkey.Key, "WindowOnly=" + WindowOnly }.Concat(ExtraLines()).Concat(Profiles.Select(p => "GameProfile=" + p.Line)).ToArray();
         }
         internal void ValidatePreferences()
         {
@@ -75,9 +75,9 @@ namespace ReplayLite
             ValidatePreferences(); game = GameCatalog.CleanName(game);
             return FilenameTemplate.Replace("{game}", game.Length == 0 ? "Desktop" : game).Replace("{date}", now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Replace("{time}", now.ToString("HH-mm-ss-fff", CultureInfo.InvariantCulture)).Replace("{monitor}", (Display + 1).ToString(CultureInfo.InvariantCulture)).Replace("{YYYY-MM-DD_HH-MM-SS}", now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture));
         }
-        internal string ClipPath(DateTime now, string game = null)
+        internal string ClipPath(DateTime now, string game = null, string suffix = "")
         {
-            string stem = ClipStem(now, game), path = Path.Combine(Folder, stem + "." + Container);
+            string stem = ClipStem(now, game) + suffix, path = Path.Combine(Folder, stem + "." + Container);
             for (int i = 2; File.Exists(path); i++) path = Path.Combine(Folder, stem + "-" + i.ToString(CultureInfo.InvariantCulture) + "." + Container);
             return path;
         }

@@ -1,5 +1,4 @@
 \u0020· нажмите на логотип	\u0020· click the logo
-\u0020· не NVIDIA	\u0020· not NVIDIA
 \u0020· основной	\u0020· primary
 \u0020кадров/с ·\u0020	\u0020fps ·\u0020
 \u0020МБ	\u0020MB
@@ -38,7 +37,6 @@ Windows завершает сеанс.	Windows is ending the session.
 Буфер остановлен.	The buffer is stopped.
 Буфер пока пуст.	The buffer is still empty.
 Буфер с пробелами	Buffer with spaces
-В «Настройках» выберите монитор NVIDIA.\nСейчас выбранный экран недоступен для записи.	Select an NVIDIA monitor in Settings.\nThe current screen is unavailable for recording.
 В БУФЕРЕ	BUFFER
 В релизе отсутствует пакет обновления.	The release has no update package.
 Вернуться на главную	Back to recording
@@ -49,7 +47,6 @@ Windows завершает сеанс.	Windows is ending the session.
 Включает курсор в видеозаписи.	Include the mouse cursor in the video.
 Включите запись до нужного момента.\nЗатем сохраните уже записанный фрагмент.	Start recording before the moment you need.\nThen save the recent footage.
 Включить буфер	Enable buffer
-Выбери монитор, подключённый к видеокарте NVIDIA.	Select a monitor connected to an NVIDIA GPU.
 Выбери обычную клавишу или сочетание. F12 зарезервирована Windows; Ctrl/Alt/Shift/Win отдельно не назначаются.	Choose a key or a shortcut. F12 is reserved by Windows; Ctrl/Alt/Shift/Win alone cannot be assigned.
 Выберите готовый шаблон или отредактируйте имя ниже.	Choose a preset or edit the filename below.
 Выберите экран для записи	Select a screen to record
@@ -264,13 +261,11 @@ Windows не вернула дескриптор выбранного монит
 Видеокарта или драйвер не поддерживает выбранный кодек\u0020	The GPU or driver does not support the selected codec\u0020
 Выбранный монитор временно недоступен.	The selected monitor is temporarily unavailable.
 За 16 секунд не появился видеобуфер.	No video buffer appeared within 16 seconds.
-Захват не запущен. Проверь экран и драйвер NVIDIA.	Capture did not start. Check the screen and NVIDIA driver.
 Не найден bin\\ffmpeg.exe. Распакуй всю папку приложения.	Missing bin\\ffmpeg.exe. Extract the whole application folder.
 Укажите абсолютный путь папки буфера.	Choose an absolute temporary buffer folder path.
 Язык приложения	App language
 Язык интерфейса и уведомлений. Применяется сразу, запись не перезапускается.	Interface and notification language. Applied immediately without restarting recording.
 Русский	Русский
-Выберите экран для записи. Монитор должен быть подключён к видеокарте NVIDIA.	Choose the screen to record. It must be connected to an NVIDIA graphics card.
 Сколько последних секунд хранить до сохранения клипа. Если запись началась недавно, сохранится доступный фрагмент.	How much recent footage to keep before saving a clip. If recording just started, the available footage will be saved.
 Добавляет указатель мыши в записанное видео.	Includes the mouse pointer in the recorded video.
 Здесь хранится временная запись до сохранения клипа. Выбирайте быстрый локальный диск со свободным местом.	Temporary footage is stored here until you save a clip. Choose a fast local drive with free space.
@@ -282,7 +277,6 @@ MP4 открывается в большинстве плееров и серв�
 Вставьте {date} для даты, {time} для времени, {monitor} для номера экрана. Также доступен {YYYY-MM-DD_HH-MM-SS}. Расширение добавится само; одинаковые имена получат номер.	Use {date} for the date, {time} for the time, and {monitor} for the screen number. {YYYY-MM-DD_HH-MM-SS} is also supported. The extension is added automatically; duplicate names get a number.
 30 кадров/с снижает нагрузку. 60 кадров/с делает движение плавнее, но требует больше ресурсов.	30 fps uses fewer resources. 60 fps makes motion smoother but requires more resources.
 Исходное разрешение сохраняет размер экрана и обработку на GPU. Уменьшение до 1080p или 720p сохраняет пропорции, но дополнительно нагружает CPU и память.	Native resolution keeps the screen size and GPU processing. Scaling down to 1080p or 720p preserves the aspect ratio but adds CPU and memory load.
-Видео сжимается на видеокарте через NVENC. H.264 совместим с большинством устройств. Для HEVC и AV1 нужна поддержка видеокарты и плеера.	Video is encoded on the GPU using NVENC. H.264 works with most devices. HEVC and AV1 require support from both the GPU and the player.
 Больше битрейт — меньше потерь в деталях, но крупнее клипы и временный буфер.	A higher bitrate preserves more detail but produces larger clips and a larger temporary buffer.
 CBR держит примерно постоянный поток данных. VBR уменьшает его на простых сценах; выбранный битрейт задаёт верхний предел.	CBR keeps the data rate roughly constant. VBR lowers it in simpler scenes; the selected bitrate sets the upper limit.
 Нажмите поле и введите клавишу или сочетание. Оно сохранит клип даже во время игры. Занятое сочетание не заменит прежнее.	Click the field and press a key or combination. It saves a clip even while you are in a game. A conflicting shortcut will not replace the previous one.
@@ -439,7 +433,6 @@ CS2 и Dota 2 не найдены. League of Legends работает без н�
 Свои настройки	Own settings
 Пока выключено, игра пишется с общими настройками. Когда включено, действуют значения ниже. Буфер переключится сам, когда откроется игра; прежние кадры при этом удаляются.	When off, the game uses the shared settings. When on, the values below apply. The buffer switches when the game opens; earlier frames are deleted.
 Сколько последних секунд хранить в этой игре.	How many recent seconds to keep in this game.
-Что записывать в этой игре. Громкость и микрофон берутся из раздела «Звук».	What to record in this game. Volume and microphone come from the Audio section.
 Уменьшение до 1080p или 720p выполняет видеокарта, пропорции сохраняются.	The graphics card scales down to 1080p or 720p and keeps the proportions.
 В записи будет только окно этой игры.	Only this game's window is recorded.
 Исходное	Original
@@ -467,3 +460,47 @@ CS2 и Dota 2 не найдены. League of Legends работает без н�
 Клавиши	Shortcuts
 Приложение	App
 Буфер включится, когда откроется игра, и выключится через минуту после выхода.	The buffer turns on when a game opens and off a minute after it closes.
+Свернуть меню	Collapse menu
+Развернуть меню	Expand menu
+Записывать целиком	Record whole session
+Кроме повторов сохраняет всю запись одним файлом, когда вы остановите её или выйдете из игры. Место на диске нужно вдвое больше размера файла. При выключении компьютера во время записи полный файл не сохранится.	Besides replays, saves the whole recording as one file when you stop it or leave the game. Needs twice the file size in free disk space. If the computer shuts down while recording, the full file is not saved.
+Видеокарта монитора	Monitor's graphics card
+Процессор · x264	Processor · x264
+Кодировщик	Encoder
+Видеокарта выбирается по монитору: NVIDIA — NVENC, AMD — AMF, Intel — Quick Sync. Процессор работает на любом компьютере, но сильно нагружает его и пишет только H.264.	The graphics card is chosen by monitor: NVIDIA uses NVENC, AMD uses AMF, Intel uses Quick Sync. The processor works on any computer, but loads it heavily and records only H.264.
+Записывать HDR	Record HDR
+Пробная функция. 10-битная запись, если в Windows включён HDR. Нужны HEVC или AV1, исходное разрешение, запись всего экрана и видеокарта NVIDIA или AMD. Иначе запись идёт как обычно.	Experimental. Records in 10-bit when HDR is on in Windows. Needs HEVC or AV1, original resolution, full-screen recording and an NVIDIA or AMD card. Otherwise recording works as usual.
+Подавлять шум микрофона	Reduce microphone noise
+Убирает ровный фоновый шум: вентиляторы, гул, шипение. Чужие голоса и щелчки клавиш остаются. Немного нагружает процессор.	Removes steady background noise: fans, hum, hiss. Other voices and key clicks remain. Uses a little processor time.
+Дополнительные устройства	Extra devices
+Записывает ещё до четырёх микрофонов или выходов звука. С включёнными отдельными дорожками каждое устройство получает свою.	Records up to four more microphones or sound outputs. With separate tracks on, each device gets its own.
+Громкость звука компьютера в записи этой игры.	Computer sound volume in recordings of this game.
+Громкость голоса в записи этой игры.	Voice volume in recordings of this game.
+Сохранять всю игру одним файлом после выхода.	Save the whole game as one file after you leave it.
+Условия те же, что в разделе «Видео».	The same conditions as in the Video section.
+Прозрачность окна · %	Window transparency · %
+Делает окно ReplayLite полупрозрачным. На запись и клипы не влияет.	Makes the ReplayLite window see-through. Does not affect recordings or clips.
+Связь с CorpaIS	CorpaIS connection
+CorpaIS на этом компьютере видит состояние записи и может сохранить повтор, поставить метку или остановить запись. Доступно только программам вашей учётной записи; по сети ничего не передаётся.	CorpaIS on this computer sees the recording state and can save a replay, add a marker or stop recording. Only programs under your account have access; nothing is sent over the network.
+Не выбраны	None selected
+Выбрано:\u0020	Selected:\u0020
+Выход:\u0020	Output:\u0020
+Микрофон:\u0020	Microphone:\u0020
+Устройства не найдены	No devices found
+Полная запись сохранена	Full recording saved
+\u0020· только через процессор	\u0020· processor only
+Выберите экран для записи. Видео сжимает видеокарта, к которой подключён монитор: NVIDIA, AMD или Intel.	Choose the screen to record. Video is encoded by the graphics card the monitor is connected to: NVIDIA, AMD or Intel.
+H.264 совместим с большинством устройств. Для HEVC и AV1 нужна поддержка видеокарты и плеера.	H.264 works with most devices. HEVC and AV1 need support from the graphics card and the player.
+Видеокарта этого экрана не поддерживается.\nВ разделе «Видео» можно выбрать кодировщик «Процессор».	This screen's graphics card is not supported.\nYou can choose the Processor encoder in the Video section.
+Сохраняем полную запись…	Saving the full recording…
+Выберите монитор на видеокарте NVIDIA, AMD или Intel либо кодировщик «Процессор · x264».	Choose a monitor on an NVIDIA, AMD or Intel graphics card, or the Processor · x264 encoder.
+Не удалось сохранить кадр.	Could not save the frame.
+Сохранение заняло слишком много времени.	Saving took too long.
+Видеокарта не приняла кадры напрямую: их передаёт процессор.\nНагрузка выше обычной.	The graphics card did not accept frames directly: the processor passes them.\nLoad is higher than usual.
+Захват не запущен. Проверьте экран и драйвер видеокарты.	Capture did not start. Check the screen and the graphics driver.
+Заканчивается место для полной записи; запись остановлена.	Not enough space left for the full recording; recording stopped.
+Не удалось собрать полную запись. Её части остались в папке:\u0020	Could not build the full recording. Its parts are still in the folder:\u0020
+Предыдущий повтор	Previous replay
+Следующий повтор	Next replay
+Сохранить кадр	Save frame
+Что записывать в этой игре. Микрофон берётся из раздела «Звук».	What to record in this game. The microphone comes from the Audio section.

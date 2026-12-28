@@ -61,7 +61,7 @@ namespace ReplayLite
                 advancedGroups[i] = new Panel { BackColor = Theme.Card }; advancedGroups[i].SetBounds(0, 0, 658, 370); advancedScroll.Content.Controls.Add(advancedGroups[i]);
             }
             var capture = advancedGroups[0];
-            AdvancedField(capture, L.T("Монитор"), display, 0, 0, L.T("Выберите экран для записи. Монитор должен быть подключён к видеокарте NVIDIA."));
+            AdvancedField(capture, L.T("Монитор"), display, 0, 0, L.T("Выберите экран для записи. Видео сжимает видеокарта, к которой подключён монитор: NVIDIA, AMD или Intel."));
             var refresh = new ActionButton(); StyleButton(refresh, L.T("Обновить мониторы"), capture, 344, 20, 314, 32, false); refresh.Font = new Font("Segoe UI", 9); refresh.Click += delegate { RefreshMonitors(); };
             AdvancedField(capture, L.T("Длительность буфера"), duration, 0, 62, L.T("Сколько последних секунд хранить до сохранения клипа. Если запись началась недавно, сохранится доступный фрагмент."));
             cursorCapture = new ToggleSwitch(); AdvancedToggle(capture, cursorCapture, L.T("Записывать курсор"), 344, 82, L.T("Добавляет указатель мыши в записанное видео."));
@@ -94,7 +94,7 @@ namespace ReplayLite
             AdvancedField(video, L.T("Частота кадров"), fps, 0, 0, L.T("30 кадров/с снижает нагрузку. 60 кадров/с делает движение плавнее, но требует больше ресурсов."));
             resolutionChoice = Choice(ResolutionTitles, settings.Resolution == "720" ? 2 : settings.Resolution == "1080" ? 1 : 0);
             AdvancedField(video, L.T("Разрешение"), resolutionChoice, 344, 0, L.T("Исходное разрешение сохраняет размер экрана и обработку на GPU. Уменьшение до 1080p или 720p сохраняет пропорции и тоже выполняется видеокартой. Файлы можно сделать меньше, снизив битрейт."));
-            codecChoice = Choice(new[] { "H.264 · NVENC", "HEVC · NVENC", "AV1 · NVENC" }, settings.Codec == "av1" ? 2 : settings.Codec == "hevc" ? 1 : 0); AdvancedField(video, L.T("Кодек"), codecChoice, 0, 66, L.T("Видео сжимается на видеокарте через NVENC. H.264 совместим с большинством устройств. Для HEVC и AV1 нужна поддержка видеокарты и плеера."));
+            codecChoice = Choice(new[] { "H.264", "HEVC (H.265)", "AV1" }, settings.Codec == "av1" ? 2 : settings.Codec == "hevc" ? 1 : 0); AdvancedField(video, L.T("Кодек"), codecChoice, 0, 66, L.T("H.264 совместим с большинством устройств. Для HEVC и AV1 нужна поддержка видеокарты и плеера."));
             AdvancedField(video, L.T("Битрейт · Мбит/с"), rate, 344, 66, L.T("Больше битрейт — меньше потерь в деталях, но крупнее клипы и временный буфер."));
             controlChoice = Choice(new[] { L.T("CBR · постоянный"), L.T("VBR · переменный") }, settings.RateControl == "vbr" ? 1 : 0); AdvancedField(video, L.T("Управление битрейтом"), controlChoice, 0, 132, L.T("CBR держит примерно постоянный поток данных. VBR уменьшает его на простых сценах; выбранный битрейт задаёт верхний предел."));
 
@@ -122,7 +122,7 @@ namespace ReplayLite
             profileChoice = Choice(new[] { "Игра появится после запуска" }, 0); profileOwn = new ToggleSwitch(); profileWindow = new ToggleSwitch(); profileRate = new RangeBox { Minimum = 2, Maximum = 30 };
             profileDuration = Choice(DurationTitles, 1); profileSound = Choice(sound.Items.Select(item => item.ToString()).ToArray(), 0); profileFps = Choice(fps.Items.Select(item => item.ToString()).ToArray(), 0); profileResolution = Choice(ResolutionTitles, 0);
             AdvancedField(play, L.T("Игра"), profileChoice, 0, 78, L.T("Игра появляется в списке после первого запуска. Свою можно добавить выше.")); AdvancedToggle(play, profileOwn, L.T("Свои настройки"), 344, 100, L.T("Пока выключено, игра пишется с общими настройками. Когда включено, действуют значения ниже. Буфер переключится сам, когда откроется игра; прежние кадры при этом удаляются."));
-            AdvancedField(play, L.T("Длительность буфера"), profileDuration, 0, 152, L.T("Сколько последних секунд хранить в этой игре.")); AdvancedField(play, L.T("Звук"), profileSound, 344, 152, L.T("Что записывать в этой игре. Громкость и микрофон берутся из раздела «Звук»."));
+            AdvancedField(play, L.T("Длительность буфера"), profileDuration, 0, 152, L.T("Сколько последних секунд хранить в этой игре.")); AdvancedField(play, L.T("Звук"), profileSound, 344, 152, L.T("Что записывать в этой игре. Микрофон берётся из раздела «Звук»."));
             AdvancedField(play, L.T("Частота кадров"), profileFps, 0, 218, L.T("30 кадров/с снижает нагрузку. 60 кадров/с делает движение плавнее, но требует больше ресурсов.")); AdvancedField(play, L.T("Разрешение"), profileResolution, 344, 218, L.T("Уменьшение до 1080p или 720p выполняет видеокарта, пропорции сохраняются."));
             AdvancedField(play, L.T("Битрейт · Мбит/с"), profileRate, 0, 284, L.T("Больше битрейт — меньше потерь в деталях, но крупнее клипы и временный буфер.")); AdvancedToggle(play, profileWindow, L.T("Только окно игры"), 344, 306, L.T("В записи будет только окно этой игры."));
 
@@ -147,7 +147,8 @@ namespace ReplayLite
             foreach (var toggle in new[] { cursorCapture, stopLowSpace, saveNotice, saveSound, systemEnabled, microphoneEnabled, checkUpdates, closeTray, minimized, separateTracks, windowOnly }) toggle.CheckedChanged += AdvancedChanged;
             profileChoice.SelectedIndexChanged += delegate { if (!advancedSync) ShowProfile(); }; foreach (var select in new[] { profileDuration, profileSound, profileFps, profileResolution }) select.SelectedIndexChanged += ProfileChanged; profileOwn.CheckedChanged += ProfileChanged; profileWindow.CheckedChanged += ProfileChanged; profileRate.ValueCommitted += ProfileChanged;
             limitStorage.CheckedChanged += LimitStorageChanged;
-            advancedScroll.AttachWheelHandlers(); advancedSync = false; foreach (var group in advancedGroups) { group.Width = 846; foreach (Control item in group.Controls) item.SetBounds(item.Left * 846 / 658, item.Top, item.Width * 846 / 658, item.Height); } if (uiScale != 1) advancedOptions.Scale(new SizeF(uiScale, uiScale)); SelectSettingsTab(0); AdvancedInputs(recorder == null && !busy);
+            BuildExtraSettings();
+            advancedScroll.AttachWheelHandlers(); advancedSync = false; foreach (var group in advancedGroups) { group.Width = 846; if (group == advancedGroups[6]) group.Height = 470; foreach (Control item in group.Controls) item.SetBounds(item.Left * 846 / 658, item.Top, item.Width * 846 / 658, item.Height); } if (uiScale != 1) advancedOptions.Scale(new SizeF(uiScale, uiScale)); SelectSettingsTab(0); AdvancedInputs(recorder == null && !busy);
         }
         SelectBox Choice(string[] items, int index) { var choice = new SelectBox(); choice.Items.AddRange(items); choice.SelectedIndex = Math.Max(0, index); return choice; }
         void HelpLabel(Control parent, string text, int x, int y, string help)
@@ -175,7 +176,7 @@ namespace ReplayLite
         {
             CancelHotkeyCapture(); CloseSettingsPopups(); settingsTab = Math.Max(0, Math.Min(6, tab));
             for (int i = 0; i < 7; i++) { advancedGroups[i].Visible = i == settingsTab; }
-            advancedScroll.ContentHeight = (int)Math.Round(370 * uiScale); advancedScroll.ScrollTo(0);
+            advancedScroll.ContentHeight = (int)Math.Round((settingsTab == 6 ? 470 : 370) * uiScale); advancedScroll.ScrollTo(0);
             if (settingsTab == 6) RefreshProfiles();
             if (settingsTab == 3) RefreshAudioChoices(); if (settingsOpen) UpdateNavigation();
         }
@@ -193,13 +194,13 @@ namespace ReplayLite
             for (int i = 0; i < 4; i++) advancedGroups[i].Enabled = enabled; advancedGroups[6].Enabled = enabled;
             advancedReset.Enabled = enabled; freeSpace.Enabled = enabled && stopLowSpace.Checked;
             systemVolume.Enabled = enabled && systemEnabled.Checked; microphoneDevice.Enabled = microphoneVolume.Enabled = enabled && microphoneEnabled.Checked;
-            storageLimit.Enabled = enabled && limitStorage.Checked; separateTracks.Enabled = enabled && systemEnabled.Checked && microphoneEnabled.Checked;
+            storageLimit.Enabled = enabled && limitStorage.Checked; separateTracks.Enabled = enabled && (systemEnabled.Checked && microphoneEnabled.Checked || settings.ExtraAudio.Length > 0 && settings.Audio != "none"); ExtraInputs(enabled);
             advancedNote.Text = enabled ? "" : L.T("Для изменения записи остановите буфер"); advancedNote.ForeColor = Theme.Muted;
         }
         void AdvancedChanged(object sender, EventArgs e)
         {
             if (advancedSync || released || closing) return;
-            bool capture = sender != saveNotice && sender != saveSound && sender != toneChoice && sender != feedbackVolume && sender != themeChoice && sender != languageChoice && sender != checkUpdates && sender != closeTray && sender != minimized;
+            bool capture = sender != saveNotice && sender != saveSound && sender != toneChoice && sender != feedbackVolume && sender != themeChoice && sender != languageChoice && sender != checkUpdates && sender != closeTray && sender != minimized && !LiveSetting(sender);
             if (capture && (recorder != null || busy)) return;
             if (capture)
             {
@@ -211,7 +212,7 @@ namespace ReplayLite
                 finally { advancedSync = false; }
                 PreviewFilename();
             }
-            settings.SaveNotification = saveNotice.Checked; settings.SaveSound = saveSound.Checked; settings.FeedbackVolume = feedbackVolume.Value; settings.FeedbackTone = toneChoice.SelectedIndex;
+            ReadExtraSettings(capture); settings.SaveNotification = saveNotice.Checked; settings.SaveSound = saveSound.Checked; settings.FeedbackVolume = feedbackVolume.Value; settings.FeedbackTone = toneChoice.SelectedIndex;
             if (settings.CheckUpdatesOnStartup != checkUpdates.Checked) nextUpdateCheck = checkUpdates.Checked ? DateTime.MinValue : DateTime.MaxValue;
             settings.CheckUpdatesOnStartup = checkUpdates.Checked; settings.CloseToTray = closeTray.Checked; settings.StartMinimized = minimized.Checked; settings.Language = languageChoice.SelectedIndex == 1 ? "en" : "ru"; L.SetLanguage(settings.Language);
             string palette = new[] { "mint", "ocean", "violet", "light" }[themeChoice.SelectedIndex]; if (settings.Palette != palette) { settings.Palette = palette; ApplyPalette(palette); }
@@ -231,7 +232,7 @@ namespace ReplayLite
                 microphoneDevice.SelectedIndex = 0; systemVolume.Value = microphoneVolume.Value = 100; cursorCapture.Checked = stopLowSpace.Checked = true;
                 settings.BufferFolder = ""; RefreshBufferFolder(); freeSpace.Value = 128; containerChoice.SelectedIndex = codecChoice.SelectedIndex = resolutionChoice.SelectedIndex = controlChoice.SelectedIndex = themeChoice.SelectedIndex = toneChoice.SelectedIndex = 0;
                 settings.FilenameTemplate = "Replay-{date}_{time}"; filenameTemplate.Text = settings.FilenameTemplate; feedbackVolume.Value = 60;
-                saveNotice.Checked = checkUpdates.Checked = closeTray.Checked = true; saveSound.Checked = minimized.Checked = separateTracks.Checked = limitStorage.Checked = windowOnly.Checked = false; storageLimit.Value = 50; ResetHighlights(); foreach (var profile in settings.Profiles) profile.Enabled = false;
+                saveNotice.Checked = checkUpdates.Checked = closeTray.Checked = true; saveSound.Checked = minimized.Checked = separateTracks.Checked = limitStorage.Checked = windowOnly.Checked = false; storageLimit.Value = 50; ResetHighlights(); ResetExtraSettings(); foreach (var profile in settings.Profiles) profile.Enabled = false;
             }
             finally { advancedSync = false; }
             AdvancedChanged(advancedReset, EventArgs.Empty); RefreshProfiles(); UpdateOptionsSummary();
