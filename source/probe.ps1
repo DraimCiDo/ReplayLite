@@ -15,7 +15,7 @@ Set-Content w.cs $code
 function Win($a) { $i = [Diagnostics.ProcessStartInfo]::new((Resolve-Path w.exe), $a); $i.RedirectStandardOutput = $true; $i.UseShellExecute = $false; $p = [Diagnostics.Process]::Start($i); $h = $p.StandardOutput.ReadLine(); Start-Sleep -Milliseconds 500; return @($p, $h) }
 function Cap($name, $source, $extra) {
   Write-Output "=== $name"; $sw = [Diagnostics.Stopwatch]::StartNew()
-  & $ff -hide_banner -loglevel warning -y -init_hw_device d3d11va=capture:1 -filter_hw_device capture -filter_complex "$source,hwdownload,format=bgra,format=yuv420p[v]" -map "[v]" @extra -c:v libx264 -preset ultrafast -fps_mode vfr "$name.mp4" 2>&1 | Select-Object -First 15
+  & $ff -hide_banner -loglevel warning -y -init_hw_device d3d11va=capture:0 -filter_hw_device capture -filter_complex "$source,hwdownload,format=bgra,format=yuv420p[v]" -map "[v]" @extra -c:v libx264 -preset ultrafast -fps_mode vfr "$name.mp4" 2>&1 | Select-Object -First 15
   Write-Output "exit $LASTEXITCODE in $($sw.ElapsedMilliseconds)"
   if (Test-Path "$name.mp4") { & $fp -v error -count_frames -show_entries stream=width,height,nb_read_frames,duration -of csv=p=0 "$name.mp4"; & $ff -v error -y -sseof -0.4 -i "$name.mp4" -frames:v 1 "$name.png" }
 }
