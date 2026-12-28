@@ -47,6 +47,8 @@ namespace ReplayLite
         }
         internal static async Task Pipe(StringBuilder report)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var data = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(RemoteServer.Json(new Dictionary<string, object> { { "path", "C:\\Игра \"1\"\n😀" }, { "kills", 3 }, { "buffered", 1.5 }, { "whole", true }, { "game", null } })); report.AppendLine("FIRST_JSON_LIBRARY_USE_MS=" + clock.ElapsedMilliseconds);
+            Check((string)data["path"] == "C:\\Игра \"1\"\n😀" && (int)data["kills"] == 3 && (decimal)data["buffered"] == 1.5m && (bool)data["whole"] && (string)data["game"] == "", "Remote events are not valid JSON.");
             string name = "ReplayLite-test-" + Guid.NewGuid().ToString("N"); var commands = new List<string>();
             using (var server = new RemoteServer(name, () => "hello", line => { lock (commands) commands.Add(line); }))
             {

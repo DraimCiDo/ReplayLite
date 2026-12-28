@@ -4,7 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace ReplayLite
@@ -87,19 +87,19 @@ namespace ReplayLite
         }
         void StartRemote(string name)
         {
-            remoteState = null; string hello = RemoteState(true);
-            remote = new RemoteServer(name, () => { var current = hello; try { current = (string)Invoke(new Func<string>(() => RemoteState(true))); } catch (InvalidOperationException) { } return current; }, line => { try { BeginInvoke(new Action(delegate { RemoteCommand(line); })); } catch (InvalidOperationException) { } });
+            remoteState = null;
+            remote = new RemoteServer(name, () => { try { return (string)Invoke(new Func<string>(() => RemoteState(true))); } catch (InvalidOperationException) { return "{}"; } }, line => { try { BeginInvoke(new Action(delegate { RemoteCommand(line); })); } catch (InvalidOperationException) { } });
         }
         string RemoteState(bool live)
         {
             bool active = recorder != null && !recoveryPending && recorder.Running; var values = new Dictionary<string, object> { { "event", "state" }, { "protocol", 1 }, { "version", appVersion }, { "recording", active }, { "waiting", waitGame }, { "busy", busy || saving }, { "canSave", save.Enabled }, { "game", currentGame }, { "marks", recorder == null ? 0 : recorder.MarkCount }, { "length", recorder != null ? recorder.Config.Seconds : settings.For(GamePath).Seconds }, { "whole", recorder != null && recorder.Config.Whole }, { "hotkey", settings.Hotkey.ToString() }, { "status", state.Text } };
-            if (live) values.Add("buffered", Math.Round(recorder == null ? 0 : recorder.BufferedSeconds, 1)); return new JavaScriptSerializer().Serialize(values);
+            if (live) values.Add("buffered", Math.Round(recorder == null ? 0 : recorder.BufferedSeconds, 1)); return RemoteServer.Json(values);
         }
         void PublishState() { if (remote == null || released || remote.Count == 0) return; string current = RemoteState(false); if (current == remoteState) return; remoteState = current; remote.Publish(RemoteState(true)); }
-        void PublishClip(string path, string game, int kills, bool whole) { if (remote != null) remote.Publish(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { { "event", "saved" }, { "path", path }, { "game", game }, { "kills", kills }, { "whole", whole } })); }
+        void PublishClip(string path, string game, int kills, bool whole) { if (remote != null) remote.Publish(RemoteServer.Json(new Dictionary<string, object> { { "event", "saved" }, { "path", path }, { "game", game }, { "kills", kills }, { "whole", whole } })); }
         void RemoteCommand(string line)
         {
-            if (released || closing) return; string name; try { var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(line); object value; name = data != null && data.TryGetValue("do", out value) ? value as string : null; } catch (ArgumentException) { return; } catch (InvalidOperationException) { return; }
+            if (released || closing) return; string name = Regex.Match(line, "^\\s*\\{\\s*\"do\"\\s*:\\s*\"([a-z]+)\"\\s*\\}\\s*$").Groups[1].Value;
             if (name == "save") { var pending = SaveReplay(true); }
             else if (name == "mark") MarkMoment();
             else if (name == "start") { if (recorder == null && !waitGame) { var pending = Toggle(); } }

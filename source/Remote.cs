@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.AccessControl;
@@ -17,6 +18,17 @@ namespace ReplayLite
         readonly object gate = new object(); readonly List<Client> clients = new List<Client>(); readonly CancellationTokenSource stop = new CancellationTokenSource(); readonly SemaphoreSlim slots = new SemaphoreSlim(MaximumClients, MaximumClients);
         readonly string name; readonly Func<string> hello; readonly Action<string> command; bool disposed; NamedPipeServerStream waiting;
         internal int Count { get { lock (gate) return clients.Count; } }
+        internal static string Json(Dictionary<string, object> values)
+        {
+            var text = new StringBuilder("{");
+            foreach (var pair in values)
+            {
+                if (text.Length > 1) text.Append(','); text.Append('"').Append(pair.Key).Append("\":");
+                if (pair.Value is bool) text.Append((bool)pair.Value ? "true" : "false"); else if (pair.Value is int || pair.Value is double) text.Append(Convert.ToString(pair.Value, CultureInfo.InvariantCulture));
+                else { text.Append('"'); foreach (char item in Convert.ToString(pair.Value, CultureInfo.InvariantCulture) ?? "") { if (item == '"' || item == '\\') text.Append('\\').Append(item); else if (item < ' ' || char.IsSurrogate(item)) text.Append("\\u").Append(((int)item).ToString("x4", CultureInfo.InvariantCulture)); else text.Append(item); } text.Append('"'); }
+            }
+            return text.Append('}').ToString();
+        }
         internal RemoteServer(string name, Func<string> hello, Action<string> command) { this.name = name; this.hello = hello; this.command = command; Task.Run(() => Accept()); }
         NamedPipeServerStream Create()
         {
