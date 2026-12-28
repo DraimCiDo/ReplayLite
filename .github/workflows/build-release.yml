@@ -43,6 +43,9 @@ jobs:
         run: ./source/build.ps1
       - name: Use a full-size desktop
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep -Seconds 3
+      - name: Start Windows audio service
+        shell: pwsh
+        run: Start-Service AudioEndpointBuilder, Audiosrv; Get-Service Audiosrv
       - name: Check EXE version and UI
         run: ./source/check-build.ps1
       - name: Check library and embedded playback without GPU

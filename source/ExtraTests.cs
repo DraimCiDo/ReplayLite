@@ -61,7 +61,8 @@ namespace ReplayLite
                 for (int i = 0; i < 2; i++) using (var source = new ProcessAudioSource(own, i == 0)) { source.Start(); var values = new float[1920]; for (int n = 0; n < 25; n++) { source.Read(values); Thread.Sleep(20); } problem = problem ?? source.Failure; bytes[i] = source.CapturedBytes; }
                 using (var source = new AppAudioSource(new[] { System.Diagnostics.Process.GetCurrentProcess().ProcessName + ".exe" }, true, "")) { source.Start(); Check(source.Parts.Length == 1 && source.Parts[0] < 0 && source.Read(new float[1920]) == 1920, "Exclusion did not start."); }
             });
-            Check(work.Wait(20000), "Program sound capture hangs."); Check(problem == null, "Program sound capture failed: " + problem); report.AppendLine("APP_AUDIO_BYTES_INCLUDE_EXCLUDE=" + bytes[0] + "," + bytes[1]); report.AppendLine("APP_AUDIO_WINDOWS_CAPTURE: PASS");
+            try { Check(work.Wait(20000), "Program sound capture hangs."); }
+            catch (AggregateException error) { if (error.InnerException.HResult != unchecked((int)0x88890010)) throw; report.AppendLine("APP_AUDIO_WINDOWS_CAPTURE: SKIPPED (Windows Audio service is stopped)"); return; } Check(problem == null, "Program sound capture failed: " + problem); report.AppendLine("APP_AUDIO_BYTES_INCLUDE_EXCLUDE=" + bytes[0] + "," + bytes[1]); report.AppendLine("APP_AUDIO_WINDOWS_CAPTURE: PASS");
         }
         internal static async Task Pipe(StringBuilder report)
         {
