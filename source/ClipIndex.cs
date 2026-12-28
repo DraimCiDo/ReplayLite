@@ -44,13 +44,13 @@ namespace ReplayLite
         }
         public void Apply(IEnumerable<ClipEntry> clips)
         {
-            lock (gate) foreach (var clip in clips) { ClipRecord record; bool known = Records.TryGetValue(clip.Path, out record) && record.Length == clip.Length; clip.Game = known ? record.Game : ""; clip.Favorite = known && record.Favorite; }
+            lock (gate) foreach (var clip in clips) { ClipRecord record; bool known = Records.TryGetValue(Path.GetFullPath(clip.Path), out record) && record.Length == clip.Length; clip.Game = known ? record.Game : ""; clip.Favorite = known && record.Favorite; }
         }
         public void SetFavorite(ClipEntry clip, bool favorite)
         {
             lock (gate)
             {
-                ClipRecord record; if (!Records.TryGetValue(clip.Path, out record) || record.Length != clip.Length) Records[clip.Path] = record = new ClipRecord { Path = clip.Path, Length = clip.Length, Saved = clip.Modified };
+                string path = Path.GetFullPath(clip.Path); ClipRecord record; if (!Records.TryGetValue(path, out record) || record.Length != clip.Length) Records[path] = record = new ClipRecord { Path = path, Length = clip.Length, Saved = clip.Modified };
                 bool previous = record.Favorite; record.Favorite = favorite; try { Store(); } catch { record.Favorite = previous; throw; } clip.Favorite = favorite;
             }
         }
@@ -61,10 +61,10 @@ namespace ReplayLite
             if (string.Equals(target, clip.Path, StringComparison.Ordinal)) return target;
             lock (gate)
             {
-                ClipRecord record; bool known = Records.TryGetValue(clip.Path, out record) && record.Length == clip.Length;
+                string path = Path.GetFullPath(clip.Path), moved = Path.GetFullPath(target); ClipRecord record; bool known = Records.TryGetValue(path, out record) && record.Length == clip.Length;
                 if (File.Exists(target) && !string.Equals(target, clip.Path, StringComparison.OrdinalIgnoreCase)) throw new IOException(L.T("Файл с таким именем уже есть."));
                 File.Move(clip.Path, target);
-                if (known) { records.Remove(clip.Path); record.Path = target; records[target] = record; Store(); }
+                if (known) { records.Remove(path); record.Path = moved; records[moved] = record; Store(); }
             }
             return target;
         }

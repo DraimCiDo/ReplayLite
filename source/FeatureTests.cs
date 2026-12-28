@@ -155,7 +155,7 @@ namespace ReplayLite
             await player.SetEditing(true); if (!player.Editing || !player.HasWaveform || player.IsPlaying) throw new Exception("Editor did not load the waveform."); VerifyControlBoundsForTest(player);
             await player.SelectRange(1, 2.5); if (player.SelectionStart != 0 || Math.Abs(player.SelectionEnd - 2.5) > .01) throw new Exception("Selection was not aligned to a keyframe.");
             string cut = await player.SaveCut(); if (cut == null || !File.Exists(cut) || ClipProcess.Active != 0) throw new Exception("Editor did not save the fragment."); await player.SetEditing(false); if (player.Editing) throw new Exception("Editor did not close.");
-            await Until(() => { string index = Path.Combine(Path.GetDirectoryName(settings.Folder), "index", "clips.tsv"); return File.Exists(index) && File.ReadAllText(index).Contains(cut); }, 3000, "Fragment was not added to the index.");
+            await Until(() => { string index = Path.Combine(Path.GetDirectoryName(settings.Folder), "index", "clips.tsv"); return File.Exists(index) && File.ReadAllText(index).Contains(Path.GetFullPath(cut)); }, 3000, "Fragment was not added to the index.");
             report.AppendLine("EDITOR_WAVEFORM_KEYFRAME_SELECTION_SAVE_AND_INDEX: PASS");
         }
         void SaveScreen(string path) { Application.DoEvents(); Refresh(); using (var image = new Bitmap(Width, Height)) { DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(path); } }
