@@ -159,12 +159,18 @@ namespace ReplayLite
             report.AppendLine("EDITOR_WAVEFORM_KEYFRAME_SELECTION_SAVE_AND_INDEX: PASS");
         }
         void SaveScreen(string path) { Application.DoEvents(); Refresh(); using (var image = new Bitmap(Width, Height)) { DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(path); } }
+        async Task PreviewRecording(bool active)
+        {
+            SetState(L.T(active ? "Идёт фоновая запись" : "Готово к записи"), active ? TrayState.Recording : TrayState.Idle); start.Text = L.T(active ? "Остановить запись" : "Начать запись"); start.Enabled = save.Enabled = markButton.Enabled = active; autoGame.Checked = active;
+            currentGame = active ? "Аркада" : ""; gameStarted = active; RefreshGamePanel(); if (active) markStatus.Text = L.T("Сочетание: ") + settings.MarkHotkey + "\n" + L.T("Меток в буфере: ") + 2;
+            cpuValue.Text = active ? "0.5%" : "—"; ramValue.Text = active ? "158" + L.T(" МБ") : "—"; bufferValue.Text = (active ? "1:18" : "0:00") + " / 2:00"; diskValue.Text = (active ? 78 : 0) + L.T(" МБ"); progress.Value = active ? .65f : 0; await WaitForAnimationsAsync();
+        }
         internal async Task CaptureScreensAsync(string root)
         {
             testing = true; timer.Stop(); string videos = Path.Combine(root, "Videos"), original = settings.Folder; Directory.CreateDirectory(videos); clipIndex = new ClipIndex(Path.Combine(root, "clips.tsv"));
             try
             {
-                var sources = new[] { "mandelbrot=s=640x360:r=30", "gradients=s=640x360:r=30:c0=0x123a5a:c1=0x5bd4b0:x0=0:y0=0:x1=640:y1=360", "testsrc2=s=640x360:r=30", "gradients=s=640x360:r=30:c0=0x3b1f5e:c1=0xe38b6d:x0=0:y0=360:x1=640:y1=0", "life=s=160x90:r=30:mold=10:life_color=0x5bd4b0:death_color=0x14202b,scale=640:360:flags=neighbor", "gradients=s=640x360:r=30:c0=0x0d2b45:c1=0x8d697a:x0=640:y0=0:x1=0:y1=360" };
+                var sources = new[] { "gradients=s=640x360:r=30:type=spiral:speed=.02:c0=0x10243a:c1=0x5bd4b0:c2=0x2a6f97:n=3", "gradients=s=640x360:r=30:c0=0x123a5a:c1=0x5bd4b0:x0=0:y0=0:x1=640:y1=360", "gradients=s=640x360:r=30:type=radial:speed=.02:c0=0xf2b880:c1=0x2b2140:n=2", "gradients=s=640x360:r=30:c0=0x3b1f5e:c1=0xe38b6d:x0=0:y0=360:x1=640:y1=0", "life=s=160x90:r=30:mold=10:life_color=0x5bd4b0:death_color=0x14202b,scale=640:360:flags=neighbor", "gradients=s=640x360:r=30:c0=0x0d2b45:c1=0x8d697a:x0=640:y0=0:x1=0:y1=360" };
                 var names = new[] { "Аркада", "Гонки", "Аркада", "Стратегия", "Гонки", "Стратегия" }; string meta = Path.Combine(root, "chapters.txt"); File.WriteAllLines(meta, Recorder.ChapterLines(new[] { 3.0, 7.5 }, 12), new UTF8Encoding(false));
                 for (int i = 0; i < sources.Length; i++)
                 {
@@ -174,13 +180,13 @@ namespace ReplayLite
                 }
                 foreach (string language in new[] { "ru", "en" })
                 {
-                    L.SetLanguage(language); ShowSettings(false); await WaitForAnimationsAsync(); SaveScreen(Path.Combine(root, language + "-main.png"));
+                    L.SetLanguage(language); ShowSettings(false); await PreviewRecording(true); SaveScreen(Path.Combine(root, language + "-main.png")); await PreviewRecording(false);
                     ShowSettings(true); for (int tab = 0; tab < 6; tab++) { SelectSettingsTab(tab); await WaitForAnimationsAsync(); SaveScreen(Path.Combine(root, language + "-settings-" + tab + ".png")); }
                     settings.Folder = folder.Text = videos; ShowLibrary(); await libraryLoading; clipIndex.SetFavorite(clips[1], true); clipCards[1].RefreshStar(); SaveScreen(Path.Combine(root, language + "-library.png"));
                     await OpenClip(clips[clips.Count - 1]); player.SetVolume(0); await Until(() => player.Frames >= 20 && player.HasRenderedFrame, 15000, "Preview did not play."); SaveScreen(Path.Combine(root, language + "-player.png"));
                     player.Pause(); await player.Completion; await player.SetEditing(true); await player.SelectRange(2, 8.5); SaveScreen(Path.Combine(root, language + "-editor.png")); ClosePlayer(); await libraryLoading; settings.Folder = folder.Text = original;
                 }
-                foreach (string palette in new[] { "ocean", "violet", "light" }) { L.SetLanguage("ru"); ApplyPalette(palette); ShowSettings(false); SaveScreen(Path.Combine(root, palette + "-main.png")); settings.Folder = videos; ShowLibrary(); await libraryLoading; SaveScreen(Path.Combine(root, palette + "-library.png")); settings.Folder = original; }
+                foreach (string palette in new[] { "ocean", "violet", "light" }) { L.SetLanguage("ru"); ApplyPalette(palette); ShowSettings(false); await PreviewRecording(true); SaveScreen(Path.Combine(root, palette + "-main.png")); await PreviewRecording(false); settings.Folder = videos; ShowLibrary(); await libraryLoading; SaveScreen(Path.Combine(root, palette + "-library.png")); settings.Folder = original; }
             }
             finally { CloseLibrary(); settings.Folder = original; }
         }

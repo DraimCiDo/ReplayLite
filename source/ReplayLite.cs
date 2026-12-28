@@ -473,7 +473,7 @@ namespace ReplayLite
             if (Config.Audio != "both" || !Config.SeparateTracks) return new string[0];
             var titles = new[] { "Mix", "System", "Microphone" }; return Enumerable.Range(0, 3).SelectMany(i => new[] { "-metadata:s:a:" + i, "title=" + titles[i], "-metadata:s:a:" + i, "handler_name=" + titles[i] }).ToArray();
         }
-        internal int MarkCount { get { lock (gate) { var segments = ReadSegments(); double begin = segments.Count == 0 ? savedEnd : segments[0].Start; return marks.Count(m => m >= begin); } } }
+        internal int MarkCount { get { lock (gate) { if (marks.Count == 0) return 0; var segments = ReadSegments(); double begin = segments.Count == 0 ? savedEnd : segments[0].Start; return marks.Count(m => m >= begin); } } }
         internal bool AddMark()
         {
             lock (gate)

@@ -11,22 +11,20 @@ namespace ReplayLite
     {
         readonly TextBox editor = new TextBox { BorderStyle = BorderStyle.None, MaxLength = 100 };
         public override string Text { get { return editor == null ? "" : editor.Text; } set { if (editor != null) editor.Text = value; } }
-        public string Placeholder = "";
+        readonly Label cue = new Label { Visible = false, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Cursor = Cursors.IBeam, UseMnemonic = false };
+        public string Placeholder { get { return cue.Text; } set { cue.Text = L.T(value); ShowCue(); } }
         public int MaxLength { get { return editor.MaxLength; } set { editor.MaxLength = value; } }
         public TextField()
         {
             Theme.Canvas(this); TabStop = false; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            editor.BackColor = Theme.Input; editor.ForeColor = Theme.Text; Controls.Add(editor);
-            editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.HandleCreated += delegate { SetCue(); }; L.Changed += CueChanged; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
+            editor.BackColor = Theme.Input; editor.ForeColor = Theme.Text; Controls.Add(editor); cue.BackColor = Theme.Input; cue.ForeColor = Theme.Muted; cue.MouseDown += delegate { editor.Focus(); }; Controls.Add(cue); cue.BringToFront();
+            editor.TextChanged += delegate { OnTextChanged(EventArgs.Empty); }; editor.TextChanged += delegate { ShowCue(); }; editor.GotFocus += delegate { ShowCue(); }; editor.LostFocus += delegate { ShowCue(); }; editor.KeyDown += delegate(object sender, KeyEventArgs e) { OnKeyDown(e); };
         }
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wide, string text);
-        void SetCue() { if (editor.IsHandleCreated && Placeholder.Length > 0) SendMessage(editor.Handle, 0x1501, new IntPtr(1), L.T(Placeholder)); }
-        void CueChanged(object sender, EventArgs e) { SetCue(); }
-        protected override void Dispose(bool disposing) { if (disposing) L.Changed -= CueChanged; base.Dispose(disposing); }
+        void ShowCue() { cue.Visible = cue.Text.Length > 0 && editor.TextLength == 0 && !editor.Focused; }
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); if (editor != null) { editor.Font = Font; LayoutEditor(); } }
         protected override void OnForeColorChanged(EventArgs e) { base.OnForeColorChanged(e); if (editor != null) editor.ForeColor = ForeColor; }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); LayoutEditor(); }
-        void LayoutEditor() { if (editor != null) editor.SetBounds(10, Math.Max(3, (Height - editor.PreferredHeight) / 2), Math.Max(1, Width - 20), editor.PreferredHeight); }
+        void LayoutEditor() { if (editor != null) editor.SetBounds(10, Math.Max(3, (Height - editor.PreferredHeight) / 2), Math.Max(1, Width - 20), editor.PreferredHeight); if (cue != null && editor != null) cue.SetBounds(8, editor.Top, Math.Max(1, Width - 18), editor.PreferredHeight); }
         protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); editor.Visible = Enabled; Invalidate(); }
         protected override void OnPaint(PaintEventArgs e)
         {
