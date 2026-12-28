@@ -119,7 +119,7 @@ namespace ReplayLite
         [ComImport, Guid("72a22d78-cde4-431d-b8cc-843a71199b6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IOperation { [PreserveSig] int GetActivateResult(out int result, [MarshalAs(UnmanagedType.IUnknown)] out object activated); }
         [ComImport, Guid("41d949ab-9862-444a-80f6-c261334da5eb"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface ICompletion { [PreserveSig] int ActivateCompleted(IOperation operation); }
+        interface ICompletion { [PreserveSig] int ActivateCompleted(IntPtr operation); }
         [ComImport, Guid("1cb9ad4c-dbfa-4c32-b178-c2f568a703b2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IClient
         {
@@ -147,7 +147,7 @@ namespace ReplayLite
         [StructLayout(LayoutKind.Sequential)] struct Activation { public int Type, Process, Mode; }
         [StructLayout(LayoutKind.Sequential)] struct Variant { public ushort Type, A, B, C; public int Size; public IntPtr Data; }
         [ClassInterface(ClassInterfaceType.None)]
-        sealed class Completion : ICompletion, IAgile { public readonly ManualResetEvent Done = new ManualResetEvent(false); public int ActivateCompleted(IOperation operation) { Done.Set(); return 0; } }
+        sealed class Completion : ICompletion, IAgile { public readonly ManualResetEvent Done = new ManualResetEvent(false); public int ActivateCompleted(IntPtr operation) { Done.Set(); return 0; } }
         [DllImport("mmdevapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern int ActivateAudioInterfaceAsync(string path, ref Guid id, ref Variant options, ICompletion completion, out IOperation operation);
 
         readonly int process; readonly bool include; readonly float[] ring = new float[Capacity]; float[] packet = new float[0];
