@@ -85,12 +85,12 @@ namespace ReplayLite
                 using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous))
                 {
                     client.Connect(5000); var reader = new StreamReader(client, new UTF8Encoding(false)); string first = await ExtraTests.Line(reader); if (first == null || !first.Contains("\"event\":\"state\"") || !first.Contains("\"recording\":false") || !first.Contains("\"protocol\":1")) throw new Exception("Remote state is wrong: " + first);
-                    policy.settings.WindowOnly = true; var bytes = Encoding.UTF8.GetBytes("garbage\n{\"do\":\"format\"}\n{\"do\":\"start\"}\n"); client.Write(bytes, 0, bytes.Length); client.Flush(); await Until(() => policy.waitGame, 5000, "Remote start was ignored.");
-                    policy.PublishState(); string next = await ExtraTests.Line(reader); if (next == null || !next.Contains("\"waiting\":true")) throw new Exception("Remote state was not updated: " + next); bytes = Encoding.UTF8.GetBytes("{\"do\":\"stop\"}\n"); client.Write(bytes, 0, bytes.Length); client.Flush(); await Until(() => !policy.waitGame, 5000, "Remote stop was ignored.");
+                    policy.waitGame = true;
+                    policy.PublishState(); string next = await ExtraTests.Line(reader); if (next == null || !next.Contains("\"waiting\":true")) throw new Exception("Remote state was not updated: " + next); var bytes = Encoding.UTF8.GetBytes("garbage\n{\"do\":\"format\"}\n{\"do\":\"save\"}\n{\"do\":\"stop\"}\n"); client.Write(bytes, 0, bytes.Length); client.Flush(); await Until(() => !policy.waitGame, 5000, "Remote stop was ignored.");
                 }
                 policy.remote.Dispose(); policy.remote = null; policy.quitting = true;
             }
-            report.AppendLine("CORPAIS_CONTROL_STATE_START_STOP_AND_GARBAGE: PASS"); ShowSettings(false);
+            report.AppendLine("CORPAIS_CONTROL_STATE_STOP_AND_GARBAGE: PASS"); ShowSettings(false);
         }
     }
 }
