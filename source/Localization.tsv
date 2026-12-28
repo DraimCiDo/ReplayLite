@@ -289,7 +289,7 @@ CBR держит примерно постоянный поток данных. 
 При обычном запуске окно останется в трее. Запись сама не включится; автозапуск с Windows настраивается отдельно.	On a normal launch, the app stays in the tray without starting recording. Starting with Windows is configured separately.
 Меняет фон, карточки, поля, кнопки и значки. Применяется сразу и сохраняется для следующего запуска.	Changes the background, cards, fields, buttons, and icons. Applies immediately and is kept for the next launch.
 Меняет язык меню, подсказок и уведомлений. Текущая запись продолжится без перезапуска.	Changes the language of menus, help, and notifications. Recording continues without restarting.
-Сохраните последние моменты кнопкой или сочетанием клавиш.\nЗапись продолжится, если скрыть окно в трей.	Save recent moments with the button or keyboard shortcut.\nRecording continues when the window is hidden to the tray.
+Сохраните последние моменты кнопкой или сочетанием клавиш.\nЗапись продолжится, если скрыть окно в трей.	Save moments with the button or a shortcut.\nRecording continues in the tray.
 Включите запись до игры или нужного события.\nСохранить можно уже записанный фрагмент из буфера.	Start recording before the game or the moment you want to keep.\nSave the footage already collected in the buffer.
 Записывает звук игр и приложений с устройства Windows по умолчанию.	Records game and app audio from the Windows default output device.
 Добавляет голос с выбранного микрофона. Работает и без звука компьютера.	Adds voice from the selected microphone. Works without system audio too.
